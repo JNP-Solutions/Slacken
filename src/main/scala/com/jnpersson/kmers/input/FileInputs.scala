@@ -69,13 +69,14 @@ class FileInputs(val files: Seq[String], k: Int, inputGrouping: InputGrouping = 
       println(s"Assuming fastq format for $file")
       new FastqTextInput(file)
     } else if (lower.endsWith(".fq.gz") || lower.endsWith(".fastq.gz") ||
-        lower.endsWith(".fq.bz2") || lower.endsWith(".fastq.bz2")) {
+        lower.endsWith(".fq.bz2") || lower.endsWith(".fastq.bz2") ||
+        lower.endsWith(".fq.zst") || lower.endsWith(".fastq.zst")) {
       println(s"Assuming compressed fastq format for $file")
       new FastqTextInput(file)
     } else if (HDFSUtil.fileExists(faiPath)) {
       println(s"$faiPath found. Using indexed fasta format for $file")
       new IndexedFastaInput(file, k)
-    } else if (lower.endsWith(".gz") || lower.endsWith(".bz2") ) {
+    } else if (lower.endsWith(".gz") || lower.endsWith(".bz2") || lower.endsWith(".zst") ) {
       println(s"Assuming compressed fasta format for $file")
       new FastaTextInput(file)
     } else {
