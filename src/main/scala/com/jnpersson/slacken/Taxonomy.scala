@@ -71,7 +71,6 @@ object Taxonomy {
   def rankForDepth(d: Int): Option[Rank] =
     rankValues.find(_.depth == d)
 
-
   /**
    * Construct a Taxonomy from parsed NCBI style input data.
    * @param nodes triples of (taxid, parent taxid, rank (long name))
@@ -108,17 +107,21 @@ object Taxonomy {
     new Taxonomy(parents, ranks, scientificNames, primary)
   }
 
+  private def nodesFile(dir: String) = s"$dir/nodes.dmp"
+  private def namesFile(dir: String) = s"$dir/names.dmp"
+  private def mergedFile(dir: String) = s"$dir/merged.dmp"
+
   /**
    * Read a taxonomy from a directory with NCBI nodes.dmp, merged.dmp, and names.dmp.
    * The files are expected to be small.
    * @return
    */
   def load(dir: String)(implicit spark: SparkSession): Taxonomy = {
-    val nodes = HDFSUtil.getSource(s"$dir/nodes.dmp").
+    val nodes = HDFSUtil.getSource(nodesFile(dir)).
       getLines().map(_.split("\\|")).
       map(x => (x(0).trim.toInt, x(1).trim.toInt, x(2).trim))
 
-    val names = HDFSUtil.getSource(s"$dir/names.dmp").
+    val names = HDFSUtil.getSource(namesFile(dir)).
       getLines().map(_.split("\\|")).
       flatMap(x => {
         val nameType = x(3).trim
@@ -127,8 +130,8 @@ object Taxonomy {
         } else None
       })
 
-    val merged = if (HDFSUtil.fileExists(s"$dir/merged.dmp")) {
-      HDFSUtil.getSource(s"$dir/merged.dmp").
+    val merged = if (HDFSUtil.fileExists(mergedFile(dir))) {
+      HDFSUtil.getSource(mergedFile(dir)).
         getLines().map(_.split("\\|")).
         map(x => (x(0).trim.toInt, x(1).trim.toInt))
     } else Iterator.empty
@@ -137,12 +140,13 @@ object Taxonomy {
   }
 
   /**
-   * Copy a taxonomy to a new location, including only the files actually used by Slacken.
+   * Copy a taxonomy to a new location (including only the files actually used by Slacken, e.g other
+   * NCBI dump files will not be included)
    */
   def copyToLocation(fromDir: String, toDir: String)(implicit spark: SparkSession): Unit = {
-    HDFSUtil.copyFile(s"$fromDir/nodes.dmp", s"$toDir/nodes.dmp")
-    HDFSUtil.copyFile(s"$fromDir/names.dmp", s"$toDir/names.dmp")
-    HDFSUtil.copyFile(s"$fromDir/merged.dmp", s"$toDir/merged.dmp")
+    HDFSUtil.copyFile(nodesFile(fromDir), nodesFile(toDir))
+    HDFSUtil.copyFile(namesFile(fromDir), nodesFile(toDir))
+    HDFSUtil.copyFile(mergedFile(fromDir), mergedFile(toDir))
   }
 }
 
@@ -151,10 +155,11 @@ object Taxonomy {
  * The parent relationships should describe a tree structure (DAG).
  * Taxa are integers in the range 0..size. Some may be unused. Id 1 is always ROOT.
  * Id 0 is NONE. Except for ROOT, only unused taxa have NONE as a parent.
- * @param parents Lookup array mapping taxon ID (offset) to parent taxon ID
- * @param ranks Lookup array mapping taxon ID to rank. May be null.
+ *
+ * @param parents         Lookup array mapping taxon ID (offset) to parent taxon ID
+ * @param ranks           Lookup array mapping taxon ID to rank. May be null.
  * @param scientificNames Lookup array mapping taxon ID to scientific names. May be null.
- * @param primary Lookup array mapping taxon ID (offset) to standard taxon ID. Reflects NCBI merged.dmp .
+ * @param primary         Lookup array mapping taxon ID (offset) to standard taxon ID. Reflects NCBI merged.dmp .
  */
 final case class Taxonomy(parents: Array[Taxon], ranks: Array[Rank], scientificNames: Array[String],
                           primary: Array[Taxon]) {
