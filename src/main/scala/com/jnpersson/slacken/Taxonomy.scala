@@ -145,7 +145,7 @@ object Taxonomy {
    */
   def copyToLocation(fromDir: String, toDir: String)(implicit spark: SparkSession): Unit = {
     HDFSUtil.copyFile(nodesFile(fromDir), nodesFile(toDir))
-    HDFSUtil.copyFile(namesFile(fromDir), nodesFile(toDir))
+    HDFSUtil.copyFile(namesFile(fromDir), namesFile(toDir))
     HDFSUtil.copyFile(mergedFile(fromDir), mergedFile(toDir))
   }
 }
