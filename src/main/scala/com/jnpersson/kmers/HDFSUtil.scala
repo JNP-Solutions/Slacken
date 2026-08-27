@@ -17,7 +17,7 @@
 
 package com.jnpersson.kmers
 
-import org.apache.hadoop.fs.{FSDataInputStream, FileUtil, LocatedFileStatus, RemoteIterator, Path => HPath}
+import org.apache.hadoop.fs.{FSDataInputStream, FileSystem, FileUtil, LocatedFileStatus, RemoteIterator, Path => HPath}
 import org.apache.spark.sql.SparkSession
 
 import java.io.PrintWriter
@@ -33,21 +33,22 @@ object HDFSUtil {
     p.isAbsolute
   }
 
+  private def fsOp[T](path: String, op: (HPath, FileSystem) => T)(implicit spark: SparkSession): T = {
+    val p = new HPath(path)
+    val fs = p.getFileSystem(spark.sparkContext.hadoopConfiguration)
+    op(p, fs)
+  }
+
   /** Qualify the path (e.g. make it absolute if it is relative) */
   def makeQualified(path: String)(implicit spark: SparkSession): String = {
     if (isAbsolutePath(path)) path else {
-      val p = new HPath(path)
-      val fs = p.getFileSystem(spark.sparkContext.hadoopConfiguration)
-      fs.makeQualified(p).toString
+      fsOp(path, (p, fs) => fs.makeQualified(p).toString)
     }
   }
 
   /** Does the file exist in HDFS? */
-  def fileExists(path: String)(implicit spark: SparkSession): Boolean = {
-    val p = new HPath(path)
-    val fs = p.getFileSystem(spark.sparkContext.hadoopConfiguration)
-    fs.exists(p)
-  }
+  def fileExists(path: String)(implicit spark: SparkSession): Boolean =
+    fsOp(path, (p, fs) => fs.exists(p))
 
   private def localIterator[T](rit: RemoteIterator[T]): Iterator[T] =
     new Iterator[T] {
@@ -57,9 +58,8 @@ object HDFSUtil {
     }
 
   private def files(path: String)(implicit spark: SparkSession): Iterator[LocatedFileStatus] = {
-    val p = new HPath(path)
-    val fs = p.getFileSystem(spark.sparkContext.hadoopConfiguration)
-    localIterator(fs.listLocatedStatus(p))
+    val it = fsOp(path, (p, fs) => fs.listLocatedStatus(p))
+    localIterator(it)
   }
 
   /** Get all subdirectories of a directory */
@@ -67,9 +67,8 @@ object HDFSUtil {
     files(path).filter(_.isDirectory).map(_.getPath.getName).toList
 
   private def recursiveFiles(path: String)(implicit spark: SparkSession): Iterator[LocatedFileStatus] = {
-    val p = new HPath(path)
-    val fs = p.getFileSystem(spark.sparkContext.hadoopConfiguration)
-    localIterator(fs.listFiles(p, true))
+    val it = fsOp(path, (p, fs) => fs.listFiles(p, true))
+    localIterator(it)
   }
 
   /** Recursively get file names with a given extension in a directory */
@@ -91,18 +90,14 @@ object HDFSUtil {
   /** Obtain a PrintWriter for an HDFS location, creating or overwriting a file */
   def getPrintWriter(location: String)(implicit spark: SparkSession): PrintWriter = {
     println(s"Writing to $location")
-    val hadoopPath = new HPath(location)
-    val fs = hadoopPath.getFileSystem(spark.sparkContext.hadoopConfiguration)
-    val file = fs.create(hadoopPath, true)
+    val file = fsOp(location, (p, fs) => fs.create(p, true))
     new PrintWriter(file)
   }
 
   /** Obtain an input stream for an HDFS location */
-  def getInputStream(location: String)(implicit spark: SparkSession): FSDataInputStream = {
-    val hadoopPath = new HPath(location)
-    val fs = hadoopPath.getFileSystem(spark.sparkContext.hadoopConfiguration)
-    fs.open(hadoopPath)
-  }
+  def getInputStream(location: String)(implicit spark: SparkSession): FSDataInputStream =
+    fsOp(location, (p, fs) => fs.open(p))
+
 
   /** Obtain a Source for an HDFS location */
   def getSource(location: String)(implicit spark: SparkSession): Source =
@@ -141,11 +136,8 @@ object HDFSUtil {
     }
   }
 
-  def deleteRecursive(location: String)(implicit spark: SparkSession): Unit = {
-    val hadoopPath = new HPath(location)
-    val fs = hadoopPath.getFileSystem(spark.sparkContext.hadoopConfiguration)
-    fs.delete(hadoopPath, true)
-  }
+  def deleteRecursive(location: String)(implicit spark: SparkSession): Unit =
+    fsOp(location, (p, fs) => fs.delete(p, true))
 
   /** Copy a file from one path to another */
   def copyFile(from: String, to: String)(implicit spark: SparkSession): Unit = {
