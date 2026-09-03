@@ -39,11 +39,11 @@ import scala.collection.compat._
  *                  the first file is a _1, the second a _2, the third a _1, etc.
  * @param spark the SparkSession
  */
-class FileInputs(val files: Seq[String], k: Int, inputGrouping: InputGrouping = Ungrouped)(implicit spark: SparkSession) {
+case class FileInputs(val files: Seq[String], k: Int, inputGrouping: InputGrouping = Ungrouped)(implicit spark: SparkSession) {
   protected val conf = new HConfiguration(spark.sparkContext.hadoopConfiguration)
   import spark.implicits._
 
-  /** Clone this Inputs with a different value of k. */
+  /** Clone these FileInputs with a different value of k. */
   def withK(newK: Int): FileInputs =
     new FileInputs(files, newK, inputGrouping)
 
@@ -51,7 +51,15 @@ class FileInputs(val files: Seq[String], k: Int, inputGrouping: InputGrouping = 
     if (f.startsWith("@")) {
       println(s"Assuming that $f is a list of input files (using @ syntax)")
       val realName = f.drop(1)
-      spark.read.textFile(realName).collect()
+      val r = spark.read.textFile(realName).collect()
+      r.flatMap(f => {
+        if (HDFSUtil.fileExists(f)) {
+          Some(f)
+        } else {
+          println(s"File does not exist: $f")
+          None
+        }
+      })
     } else {
       List(f)
     }
@@ -61,7 +69,7 @@ class FileInputs(val files: Seq[String], k: Int, inputGrouping: InputGrouping = 
    * By looking at the file name and checking for the presence of a .fai file in the case of fasta,
    * obtain an appropriate InputReader for a single file.
    */
-  def forFile(file: String): InputReader = {
+  private def forFile(file: String): InputReader = {
     val lower = file.toLowerCase
     val faiPath = file + ".fai"
 
@@ -69,14 +77,14 @@ class FileInputs(val files: Seq[String], k: Int, inputGrouping: InputGrouping = 
       println(s"Assuming fastq format for $file")
       new FastqTextInput(file)
     } else if (lower.endsWith(".fq.gz") || lower.endsWith(".fastq.gz") ||
-        lower.endsWith(".fq.bz2") || lower.endsWith(".fastq.bz2") ||
-        lower.endsWith(".fq.zst") || lower.endsWith(".fastq.zst")) {
+      lower.endsWith(".fq.bz2") || lower.endsWith(".fastq.bz2") ||
+      lower.endsWith(".fq.zst") || lower.endsWith(".fastq.zst")) {
       println(s"Assuming compressed fastq format for $file")
       new FastqTextInput(file)
     } else if (HDFSUtil.fileExists(faiPath)) {
       println(s"$faiPath found. Using indexed fasta format for $file")
       new IndexedFastaInput(file, k)
-    } else if (lower.endsWith(".gz") || lower.endsWith(".bz2") || lower.endsWith(".zst") ) {
+    } else if (lower.endsWith(".gz") || lower.endsWith(".bz2") || lower.endsWith(".zst")) {
       println(s"Assuming compressed fasta format for $file")
       new FastaTextInput(file)
     } else {
@@ -90,7 +98,7 @@ class FileInputs(val files: Seq[String], k: Int, inputGrouping: InputGrouping = 
    * obtain an appropriate InputReader for a single file.
    * Read the files as paired-end reads if the second file was supplied.
    */
-  def forPair(file: String, file2: String): PairedInputReader = {
+  private def forPair(file: String, file2: String): PairedInputReader = {
     println(s"Identified paired end inputs: $file, $file2")
     new PairedInputReader(forFile(file), forFile(file2))
   }
