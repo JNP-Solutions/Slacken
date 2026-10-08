@@ -29,6 +29,38 @@ import org.apache.spark.sql.{Dataset, SparkSession}
 
 import scala.collection.parallel.immutable.ParVector
 import scala.collection.compat._
+import scala.collection.parallel.mutable.ParArray
+
+object FileInputs {
+
+  /** Remove non-existing paths from the file name list */
+  def removeNonExisting(files: Seq[String])(implicit spark: SparkSession): Array[String] =
+    files.to(ParArray).filter(f => {
+      if (HDFSUtil.fileExists(f)) {
+        true
+      } else {
+        println(s"File does not exist (ignoring): $f")
+        false
+      }
+    }).toArray
+
+  /** Expand files (reading and processing @inputs.txt files) and filter out non-existing file names. */
+  def expandFiles(files: Seq[String], filter: Boolean = true)(implicit spark: SparkSession): Array[String] =
+    files.toArray.flatMap(f => {
+      if (f.startsWith("@")) {
+        println(s"Assuming that $f is a list of input files (using @ syntax)")
+        val realName = f.substring(1)
+        val raw = spark.read.textFile(realName).collect()
+        if (filter)
+          removeNonExisting(raw)
+        else
+          raw
+      } else {
+        Array(f)
+      }
+    })
+
+}
 
 /**
  * A set of input files that can be parsed into [[minimizer.InputFragment]]
@@ -47,23 +79,8 @@ case class FileInputs(val files: Seq[String], k: Int, inputGrouping: InputGroupi
   def withK(newK: Int): FileInputs =
     new FileInputs(files, newK, inputGrouping)
 
-  private val expandedFiles = files.toList.flatMap(f => {
-    if (f.startsWith("@")) {
-      println(s"Assuming that $f is a list of input files (using @ syntax)")
-      val realName = f.drop(1)
-      val r = spark.read.textFile(realName).collect()
-      r.flatMap(f => {
-        if (HDFSUtil.fileExists(f)) {
-          Some(f)
-        } else {
-          println(s"File does not exist: $f")
-          None
-        }
-      })
-    } else {
-      List(f)
-    }
-  })
+  private val expandedFiles =
+    FileInputs.expandFiles(files)
 
   /**
    * By looking at the file name and checking for the presence of a .fai file in the case of fasta,
@@ -116,7 +133,7 @@ case class FileInputs(val files: Seq[String], k: Int, inputGrouping: InputGroupi
           throw new Exception(
             s"For paired end mode, please supply pairs of files (even number). ${files.size} files were supplied")
         }
-        expandedFiles.grouped(2).map(pair => forPair(pair(0), pair(1))).toList
+        expandedFiles.grouped(2).map(pair => forPair(pair(0), pair(1))).toArray
       case _ =>
         expandedFiles.map(forFile)
     }
