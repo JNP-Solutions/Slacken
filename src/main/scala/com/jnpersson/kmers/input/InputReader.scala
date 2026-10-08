@@ -18,9 +18,8 @@
 package com.jnpersson.kmers.input
 
 import com.jnpersson.kmers.minimizer.InputFragment
-import com.jnpersson.kmers.util.DNAHelpers
-import com.jnpersson.kmers.{HDFSUtil, SeqLocation, SeqTitle}
-import org.apache.spark.sql.{DataFrame, Dataset, SparkSession}
+import com.jnpersson.kmers.SeqTitle
+import org.apache.spark.sql.{Dataset, SparkSession}
 
 import scala.language.postfixOps
 
@@ -31,30 +30,33 @@ case object Ungrouped extends InputGrouping
 /** Paired-end reads */
 case object PairedEnd extends InputGrouping
 
+object InputReader {
+
+  /**
+   * Split the fragments around unknown or invalid characters.
+   */
+  def removeInvalid(fs: Dataset[InputFragment])(implicit spark: SparkSession): Dataset[InputFragment] = {
+    import spark.implicits._
+
+    //Multiline DNA sequences may contain intermittent newlines but should
+    //still be treated as a single valid match.
+
+    val validBases = "[ACTGUactgu][ACTGUactgu\n\r]*".r
+    fs.flatMap(x => {
+      validBases.findAllMatchIn(x.nucleotides).map(m => {
+        x.copy(nucleotides = m.matched, location = x.location + m.start)
+      })
+    })
+  }
+
+}
+
 /** A reader for InputFragments from some source.
  * Optionally removes invalid sequences.
  * Optionally samples the input.
  */
 abstract class InputReader(implicit spark: SparkSession) {
   val sc: org.apache.spark.SparkContext = spark.sparkContext
-  import spark.implicits._
-
-  //Multiline DNA sequences may contain intermittent newlines but should
-  //still be treated as a single valid match.
-
-  private val validBases = "[ACTGUactgu][ACTGUactgu\n\r]*".r
-
-  /**
-   * Split the fragments around unknown or invalid characters.
-   */
-  private def removeInvalid(data: Dataset[InputFragment]): Dataset[InputFragment] = {
-    val valid = this.validBases
-    data.flatMap(x => {
-      valid.findAllMatchIn(x.nucleotides).map(m => {
-        x.copy(nucleotides = m.matched, location = x.location + m.start)
-      })
-    })
-  }
 
   /**
    * Sequence titles in this file
@@ -76,7 +78,7 @@ abstract class InputReader(implicit spark: SparkSession) {
   def getInputFragments(withAmbiguous: Boolean,
                         sampleFraction: Option[Double]): Dataset[InputFragment] = {
     val raw = getFragments()
-    val valid = if (withAmbiguous) raw else removeInvalid(raw)
+    val valid = if (withAmbiguous) raw else InputReader.removeInvalid(raw)
 
     //Note: could possibly push down sampling even deeper
     sampleFraction match {
