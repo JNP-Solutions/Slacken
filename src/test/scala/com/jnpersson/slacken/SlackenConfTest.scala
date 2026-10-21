@@ -18,12 +18,13 @@
 package com.jnpersson.slacken
 
 import com.jnpersson.kmers.{HDFSUtil, SparkSessionTestWrapper}
+import org.apache.spark.sql.SparkSession
 import org.scalatest.funsuite.AnyFunSuite
 import org.scalatest.matchers.should.Matchers
 
 /** Test for Slacken CLI parsing. */
 class SlackenConfTest extends AnyFunSuite with SparkSessionTestWrapper with Matchers {
-  implicit val sp = spark
+  implicit val sp: SparkSession = spark
 
   /** Test a set of command line arguments to Slacken. */
   def testArgs(args: String) = {

@@ -190,7 +190,7 @@ final class KeyValueIndex(val records: DataFrame, val params: IndexParams, val t
     val spans = getSpans(subjects, withTitle = false)
 
     val taggedSpans = spans.select(
-      Array($"distinct", $"kmers", $"flag", $"ordinal", $"seqTitle") ++
+      Vector($"distinct", $"kmers", $"flag", $"ordinal", $"seqTitle") ++
         idColumnsFromMinimizer
         :_*)
 
@@ -207,7 +207,7 @@ final class KeyValueIndex(val records: DataFrame, val params: IndexParams, val t
     val spans = getSpans(subjects, withTitle = false)
 
     val taggedSpans = spans.select(
-      Array($"minimizer", $"distinct", $"kmers", $"flag", $"ordinal", $"seqTitle") ++
+      Vector($"minimizer", $"distinct", $"kmers", $"flag", $"ordinal", $"seqTitle") ++
         idColumnsFromMinimizer
         :_*)
 

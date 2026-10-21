@@ -18,7 +18,7 @@
 package com.jnpersson.slacken
 
 import com.jnpersson.kmers.NTSeq
-import org.apache.spark.sql.{DataFrame, Dataset}
+import org.apache.spark.sql.{DataFrame, Dataset, SparkSession}
 
 /** Algorithms for finding and manipulating minimizers intended for a given KeyValueIndex.
  */
@@ -33,7 +33,7 @@ abstract class Minimizers(index: KeyValueIndex) {
 
 /** Minimizers based on the MinSplitter. */
 class SplitterMinimizers(index: KeyValueIndex) extends Minimizers(index) {
-  implicit val spark = index.spark
+  implicit val spark: SparkSession = index.spark
   import spark.sqlContext.implicits._
 
   /** Find (minimizer, taxon) pairs in the given pairs of (taxon, NT sequence).

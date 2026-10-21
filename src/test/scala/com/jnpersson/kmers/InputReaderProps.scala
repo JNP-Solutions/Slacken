@@ -59,7 +59,7 @@ class InputReaderProps extends AnyFunSuite with SparkSessionTestWrapper with Sca
     //Write a file using spark's text writer, using the specified compression
     def write(path: String, compression: String) = {
       import spark.implicits._
-      val lines = records.map(_._1).toDS
+      val lines = records.map(_._1).toDS()
       lines.coalesce(1). //write as a single partition
         write.
         mode("overwrite").

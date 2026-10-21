@@ -34,7 +34,7 @@ import scala.collection.parallel.mutable.ParArray
 object FileInputs {
 
   /** Remove non-existing paths from the file name list */
-  def removeNonExisting(files: Seq[String])(implicit spark: SparkSession): Array[String] =
+  def removeNonExisting(files: Array[String])(implicit spark: SparkSession): Array[String] =
     files.to(ParArray).filter(f => {
       if (HDFSUtil.fileExists(f)) {
         true
@@ -148,7 +148,7 @@ case class FileInputs(val files: Seq[String], k: Int, inputGrouping: InputGroupi
    */
   def getSequenceTitles: Dataset[SeqTitle] = {
     val titles = expandedFiles.map(forFile(_)).map(_.getSequenceTitles)
-    spark.sparkContext.union(titles.map(_.rdd)).toDS()
+    spark.sparkContext.union(titles.map(_.rdd).toList).toDS()
   }
 }
 
