@@ -32,6 +32,14 @@ case object PairedEnd extends InputGrouping
 
 object InputReader {
 
+  /** Apply dust masking and removal of ambiguous fragments, if desired. */
+  def postprocess(fs: Dataset[InputFragment], withAmbiguous: Boolean)
+                 (implicit spark: SparkSession): Dataset[InputFragment] = {
+
+    if (withAmbiguous) fs
+    else removeInvalid(fs)
+  }
+
   /**
    * Split the fragments around unknown or invalid characters.
    */
@@ -70,20 +78,18 @@ abstract class InputReader(implicit spark: SparkSession) {
    */
   protected[input] def getFragments(): Dataset[InputFragment]
 
+
   /**
    * Load sequence fragments from the source
-   * @param withAmbiguous Whether to remove ambiguous characters and whitespace
-   * @param The fraction to sample, if any
+   * @param sampleFraction The fraction to sample, if any
    */
-  def getInputFragments(withAmbiguous: Boolean,
-                        sampleFraction: Option[Double]): Dataset[InputFragment] = {
+  def getInputFragments(sampleFraction: Option[Double] = None): Dataset[InputFragment] = {
     val raw = getFragments()
-    val valid = if (withAmbiguous) raw else InputReader.removeInvalid(raw)
 
     //Note: could possibly push down sampling even deeper
     sampleFraction match {
-      case None => valid
-      case Some(f) => valid.sample(f)
+      case None => raw
+      case Some(f) => raw.sample(f)
     }
   }
 }

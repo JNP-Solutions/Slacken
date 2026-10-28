@@ -34,7 +34,7 @@ import scala.collection.parallel.mutable.ParArray
 object FileInputs {
 
   /** Remove non-existing paths from the file name list */
-  def removeNonExisting(files: Array[String])(implicit spark: SparkSession): Array[String] =
+  def removeNonExisting(files: Seq[String])(implicit spark: SparkSession): Array[String] =
     files.to(ParArray).filter(f => {
       if (HDFSUtil.fileExists(f)) {
         true
@@ -122,8 +122,9 @@ case class FileInputs(val files: Seq[String], k: Int, inputGrouping: InputGroupi
 
   /**
    * Parse all files in this set as InputFragments
-   * @param withAmbiguous whether to include ambiguous nucleotides. If not, the inputs will be split and only valid
-   *                      nucleotides retained.
+   *
+   * @param withAmbiguous  whether to include ambiguous nucleotides. If not, the inputs will be split and only valid
+   *                       nucleotides retained.
    * @param sampleFraction the fraction to sample, if any.
    */
   def getInputFragments(withAmbiguous: Boolean = false, sampleFraction: Option[Double] = None): Dataset[InputFragment] = {
@@ -137,10 +138,13 @@ case class FileInputs(val files: Seq[String], k: Int, inputGrouping: InputGroupi
       case _ =>
         expandedFiles.map(forFile)
     }
-    val fs = readers.to(ParVector).map(_.getInputFragments(withAmbiguous, sampleFraction)).seq
-    spark.sparkContext.union(fs.map(_.rdd)).
+    val fs = readers.to(ParVector).map(
+      _.getInputFragments(sampleFraction)
+    ).seq
+    val r = spark.sparkContext.union(fs.map(_.rdd)).
       toDS().
       repartition() //to spread the data in case of unevenly sized input files
+    InputReader.postprocess(r, withAmbiguous)
   }
 
   /**

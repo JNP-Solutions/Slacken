@@ -17,7 +17,7 @@
 
 package com.jnpersson.slacken
 
-import com.jnpersson.kmers.input.{DirectInputs, PairedEnd, Ungrouped}
+import com.jnpersson.kmers.input.{DirectInputs, InputReader, PairedEnd, Ungrouped}
 import com.jnpersson.kmers.minimizer._
 import com.jnpersson.kmers._
 import com.jnpersson.slacken.Taxonomy.Species
@@ -459,7 +459,8 @@ class Slacken(index: KeyValueIndex,
       case Some(r2) => DirectInputs.forPairs(reads, r2)
       case None => DirectInputs.forDataFrame(reads)
     }
-    cls.classify(inputs.getInputFragments(true, None), cpar, confidence).toDF()
+    cls.classify(
+      InputReader.postprocess(inputs.getInputFragments(), withAmbiguous = true), cpar, confidence).toDF()
   }
 
   /**
