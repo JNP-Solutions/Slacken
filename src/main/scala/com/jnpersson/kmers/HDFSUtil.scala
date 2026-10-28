@@ -103,6 +103,12 @@ object HDFSUtil {
   def getSource(location: String)(implicit spark: SparkSession): Source =
     Source.fromInputStream(getInputStream(location))
 
+  def sourceLines(location: String)(implicit spark: SparkSession): Iterable[String] =
+    new Iterable[String] {
+      override def iterator: Iterator[String] =
+        getSource(location).getLines
+    }
+
   /** Write a text file to a HDFS location */
   def writeTextFile(location: String, data: String)(implicit spark: SparkSession): Unit =
     usingWriter(location, wr => wr.write(data))

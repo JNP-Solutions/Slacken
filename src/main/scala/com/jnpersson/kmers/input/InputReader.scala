@@ -56,7 +56,6 @@ object InputReader {
       })
     })
   }
-
 }
 
 /** A reader for InputFragments from some source.
@@ -93,6 +92,7 @@ abstract class InputReader(implicit spark: SparkSession) {
     }
   }
 }
+
 
 /** Transforms two input readers (R1 and R2 lanes) into a reader of paired-end reads */
 class PairedInputReader(lhs: InputReader, rhs: InputReader)(implicit spark: SparkSession) extends InputReader {
