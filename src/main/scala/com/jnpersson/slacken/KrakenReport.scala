@@ -18,7 +18,9 @@
 
 package com.jnpersson.slacken
 
+import com.jnpersson.kmers.HDFSUtil
 import com.jnpersson.slacken.Taxonomy.{NONE, ROOT, Rank, Root, Unclassified}
+import org.apache.spark.sql.SparkSession
 
 import java.io.PrintWriter
 import scala.collection.mutable.{Map => MMap}
@@ -46,8 +48,8 @@ class TreeAggregator(taxonomy: Taxonomy, counts: Array[(Taxon, Long)]) {
  * @param compatibleFormat Traditional output format (no headers, identical to Kraken/Kraken 2 reports)
  * @param reportZeros       whether to report taxa with no hits
  */
-class KrakenReport(taxonomy: Taxonomy, counts: Array[(Taxon, Long)], compatibleFormat: Boolean = false,
-                   reportZeros: Boolean = false) {
+class KrakenReport(val taxonomy: Taxonomy, val counts: Array[(Taxon, Long)], compatibleFormat: Boolean = false,
+                   val reportZeros: Boolean = false) {
   private val agg = new TreeAggregator(taxonomy, counts)
   private[slacken] val cladeTotals = agg.cladeTotals
   private[slacken] val taxonCounts = agg.taxonCounts
@@ -112,4 +114,13 @@ class KrakenReport(taxonomy: Taxonomy, counts: Array[(Taxon, Long)], compatibleF
 
   def print(output: PrintWriter): Unit =
     reportDFS(output)
+}
+
+object KrakenReport {
+  def writeStandardReport(report: KrakenReport, location: String)(implicit spark: SparkSession): Unit = {
+    HDFSUtil.usingWriter(location, report.print)
+
+    val html = new HTMLReport("???", report.taxonomy, report.counts, report.reportZeros)
+    HDFSUtil.usingWriter(location + ".html", html.print)
+  }
 }
