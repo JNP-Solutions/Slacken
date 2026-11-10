@@ -92,20 +92,6 @@ class MinSplitterProps extends Properties("MinSplitter") {
       }
     }
 
-  property("Super-mers are invariant under reverse complement") =
-    forAll(mAndKPairsBalanced) { case (m, k) =>
-      forAll(minimizerPriorities(m, canonical = true), dnaStrings(k)) { (pri, x) =>
-        (k <= x.size) ==> {
-          val extractor = MinSplitter(pri, k)
-          val encoded = NTBitArray.encode(x)
-          val regions = extractor.splitRead(encoded, false).toList
-          val rcRegions = extractor.splitRead(encoded, true).toList
-
-          regions.map(_.rank.toList) == rcRegions.map(_.rank.toList).reverse
-        }
-      }
-    }
-
   property("splitRead and superkmerPositions return the same data") =
     forAll(mAndKPairsBalanced) { case (m, k) =>
       forAll(minimizerPriorities(m), dnaStrings(k)) { (pri, x) =>

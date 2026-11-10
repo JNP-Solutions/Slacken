@@ -99,8 +99,8 @@ final case class MinSplitter[+P <: MinimizerPriorities](priorities: P, k: Int) {
   }
 
   /** Split an encoded read into superkmers. */
-  def splitRead(encoded: NTBitArray, reverseComplement: Boolean = false): Iterator[Supermer] = {
-    val enc = scanner.allMatches(encoded, reverseComplement)
+  def splitRead(encoded: NTBitArray): Iterator[Supermer] = {
+    val enc = scanner.allMatches(encoded)
     splitRead(enc._1, enc._2)
   }
 

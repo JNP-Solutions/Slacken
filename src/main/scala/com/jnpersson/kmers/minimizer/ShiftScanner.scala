@@ -58,17 +58,10 @@ final case class ShiftScanner(priorities: MinimizerPriorities) {
   /**
    * Find all matches in an encoded nucleotide string, or of its reverse complement.
    * @param data the encoded nucleotide string to find minimizers in
-   * @param reverseComplement whether to traverse the RC of the string rather than the forward orientation
    * @return a pair of (encoded nucleotide string, minimizer IDs)
    */
-  def allMatches(data: NTBitArray, reverseComplement: Boolean = false): (NTBitArray, MinimizerPositions) = {
-    if (reverseComplement) {
-      val max = data.size - 1
-      allMatches(i => BitRepresentation.complementOne(data.apply(max - i)), data.size)
-    } else {
-      allMatches(i => data.apply(i), data.size)
-    }
-  }
+  def allMatches(data: NTBitArray): (NTBitArray, MinimizerPositions) =
+    allMatches(i => data.apply(i), data.size)
 
   /**
    * Find all minimizers in a nucleotide string. For efficiency, also encodes the string while traversing it.

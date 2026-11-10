@@ -37,15 +37,9 @@ class ShiftScannerProps extends Properties("ShiftScanner") {
           val actual = scanner.allMatches(x)._2.bitArraySeq.drop(m - 1) // first m-1 positions can't match
           val actualValid = scanner.allMatches(x)._2.validBitArrayIterator.toList
 
-          val enc = NTBitArray.encode(x)
-          val rcExpected = expected.map(_.reverseComplement).reverse
-          val actualRc = scanner.allMatches(enc, true)._2.drop(m - 1) // first m-1 positions can't match
-          val actualRcValid = scanner.allMatches(enc, true)._2.validBitArrayIterator.toList
 
           (actual == expected) :| "bitArraySeq matches expected sliding motifs" &&
-            (actualValid == expected) :| "validBitArrayIterator matches expected sliding motifs" &&
-            (actualRc == rcExpected) :| "reverse bitArraySeq matches expected sliding motifs" &&
-            (actualRcValid == rcExpected) :| "reverse validBitArrayIterator matches expected sliding motifs"
+            (actualValid == expected) :| "validBitArrayIterator matches expected sliding motifs"
         }
       }
     }
