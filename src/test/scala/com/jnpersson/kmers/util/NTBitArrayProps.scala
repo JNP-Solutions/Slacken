@@ -134,7 +134,7 @@ class NTBitArrayProps extends AnyFunSuite with ScalaCheckPropertyChecks {
           whenever(x.nonEmpty && y.nonEmpty) {
             val e1 = NTBitArray.encode(x)
             val e2 = NTBitArray.encode(y)
-            Math.signum(e1.compareTo(e2)) should equal(Math.signum(x.compareTo(y)))
+            Integer.signum(e1.compareTo(e2)) should equal(Integer.signum(x.compareTo(y)))
             e1.compareTo(e1) should equal(0)
           }
         }

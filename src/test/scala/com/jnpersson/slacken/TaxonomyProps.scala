@@ -24,7 +24,7 @@ import org.scalacheck.Prop._
 class TaxonomyProps extends Properties("Taxonomy") {
   import Testing._
 
-  def all(ps: TraversableOnce[Prop]): Prop =
+  def all(ps: Iterator[Prop]): Prop =
     if (ps.isEmpty) proved
     else Prop(prms => ps.map(p => p(prms)).reduceLeft(_ && _))
 

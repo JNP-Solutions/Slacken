@@ -85,7 +85,7 @@ class LowestCommonAncestorProps extends AnyFunSuite with ScalaCheckPropertyCheck
     //Find the coverage fraction at each level in the bestTaxon's path to root
     val fractionLevels = taxonomy.pathToRoot(bestTaxon).map(tax => fractionBelow(taxonomy, tax, hits))
     //Find an ancestor in the path of bestHit that has a sufficient support fraction
-    fractionLevels.dropWhile(_.fraction < threshold).toStream.
+    fractionLevels.dropWhile(_.fraction < threshold).to(LazyList).
       map(_.taxon).
       headOption.getOrElse(Taxonomy.NONE)
   }
