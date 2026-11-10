@@ -33,7 +33,7 @@ import scala.util.Random
 class ClassifierTest extends AnyFunSuite with ScalaCheckPropertyChecks with SparkSessionTestWrapper with Matchers {
 
   implicit val sp: SparkSession = spark
-  import spark.sqlContext.implicits._
+  import spark.implicits._
 
   implicit val formats: MinimizerFormats[MinimizerCLIConf] = SlackenMinimizerFormats
 

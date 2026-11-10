@@ -106,7 +106,7 @@ object HDFSUtil {
   def sourceLines(location: String)(implicit spark: SparkSession): Iterable[String] =
     new Iterable[String] {
       override def iterator: Iterator[String] =
-        getSource(location).getLines
+        getSource(location).getLines()
     }
 
   /** Write a text file to a HDFS location */

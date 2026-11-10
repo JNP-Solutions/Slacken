@@ -21,7 +21,7 @@ import com.jnpersson.slacken.Taxonomy.{NONE, ROOT, Rank, Root, Unclassified}
 
 import java.io.PrintWriter
 
-/** Generates a HTML version of the standard KrakenReport.
+/** Generates a HTML version of the standard Krak1enReport.
  * This report also contains helpful links to descriptions of nodes in the taxonomy.
  *
  * */
@@ -126,9 +126,9 @@ class HTMLReport(sample: String, taxonomy: Taxonomy, counts: Array[(Taxon, Long)
 
   override def print(output: PrintWriter): Unit = {
     try {
-      output.print(header)
+      output.print(header())
       reportDFS(output)
-      output.print(footer)
+      output.print(footer())
     } finally {
       output.close()
     }

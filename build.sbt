@@ -8,7 +8,7 @@ lazy val scala213 = "2.13.18"
 
 lazy val supportedScalaVersions = List(scala212, scala213)
 
-ThisBuild / scalaVersion := scala212
+ThisBuild / scalaVersion := scala213
 
 ThisBuild / scapegoatVersion := "3.3.2"
 
@@ -23,7 +23,7 @@ lazy val root = (project in file(".")).
     }
     )
 
-val sparkVersion = "3.5.6"
+val sparkVersion = "4.3.0"
 
 //scalacOptions ++= Seq("--deprecation")
 

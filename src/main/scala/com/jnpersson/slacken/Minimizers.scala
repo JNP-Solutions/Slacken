@@ -34,7 +34,7 @@ abstract class Minimizers(index: KeyValueIndex) {
 /** Minimizers based on the MinSplitter. */
 class SplitterMinimizers(index: KeyValueIndex) extends Minimizers(index) {
   implicit val spark: SparkSession = index.spark
-  import spark.sqlContext.implicits._
+  import spark.implicits._
 
   /** Find (minimizer, taxon) pairs in the given pairs of (taxon, NT sequence).
    * @param seqTaxa pairs of (taxon, NT sequence)
