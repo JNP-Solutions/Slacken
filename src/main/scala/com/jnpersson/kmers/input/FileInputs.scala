@@ -28,13 +28,12 @@ import org.apache.spark.sql.functions.{collect_list, element_at, lit, monotonica
 import org.apache.spark.sql.{Dataset, SparkSession}
 
 import scala.collection.parallel.immutable.ParVector
-import scala.collection.compat._
 import scala.collection.parallel.mutable.ParArray
 
 object FileInputs {
 
   /** Remove non-existing paths from the file name list */
-  def removeNonExisting(files: Seq[String])(implicit spark: SparkSession): Array[String] =
+  def removeNonExisting(files: Array[String])(implicit spark: SparkSession): Array[String] =
     files.to(ParArray).filter(f => {
       if (HDFSUtil.fileExists(f)) {
         true

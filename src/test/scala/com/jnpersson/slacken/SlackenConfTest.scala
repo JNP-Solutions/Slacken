@@ -28,7 +28,7 @@ class SlackenConfTest extends AnyFunSuite with SparkSessionTestWrapper with Matc
 
   /** Test a set of command line arguments to Slacken. */
   def testArgs(args: String) = {
-    val s = new SlackenConf(args.trim.split("\\s+"))
+    val s = new SlackenConf(args.trim.split("\\s+").toSeq)
     s.verify()
     s
   }
