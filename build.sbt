@@ -25,11 +25,11 @@ lazy val root = (project in file(".")).
 
 val sparkVersion = "4.3.0"
 
-//Compile for Java 21 compatibility.
-scalacOptions ++= Seq("--feature", "-release", "21")
+//Compile for Java 17 compatibility.
+scalacOptions ++= Seq("--feature", "-release", "17")
 
-//Compile for Java 21 compatibility.
-javacOptions ++= Seq("--release=21")
+//Compile for Java 17 compatibility.
+javacOptions ++= Seq("--release=17")
 
 resolvers += "Spark Packages Repo" at "https://dl.bintray.com/spark-packages/maven"
 
