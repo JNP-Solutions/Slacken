@@ -25,8 +25,8 @@ import com.jnpersson.slacken.Taxonomy.Rank
 import org.apache.spark.sql.functions.{concat_ws, count, udf}
 import org.apache.spark.sql.{DataFrame, Dataset, RelationalGroupedDataset, SaveMode, SparkSession, functions}
 
-import scala.collection.immutable.BitSet
-import scala.collection.mutable
+import scala.collection.{immutable, mutable}
+import immutable.BitSet
 
 sealed trait TaxonCriteria
 
@@ -369,8 +369,9 @@ class Dynamic(base: KeyValueIndex, genomes: GenomeLibrary,
         findTaxonSet(subjects, setWriteLocation)
     }
 
+    val asImm = scala.collection.immutable.BitSet.fromBitMask(taxonSet.toBitMask)
     //Dynamically create a new index containing only the identified taxa
-    (base.makeRecords(genomes, Some(taxonSet)), taxonSet)
+    (base.makeRecords(genomes, Some(asImm)), taxonSet)
   }
 
 }

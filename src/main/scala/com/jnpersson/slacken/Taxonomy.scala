@@ -314,14 +314,14 @@ final case class Taxonomy(parents: Array[Taxon], ranks: Array[Rank], scientificN
 
   /** Complete a taxonomic tree upwards to ROOT by including all ancestors */
   def taxaWithAncestors(taxa: Iterable[Taxon]): BitSet =
-    BitSet.empty ++ taxa.foldLeft(mutable.BitSet.empty)((set, a) => {
+    taxa.foldLeft(mutable.BitSet.empty)((set, a) => {
       set ++= pathToRoot(a).takeWhile(e => ! set.contains(e))
-    })
+    }).to(BitSet)
 
   /** Complete a taxonomic tree downward (entire clades) starting from the given set,
    * including all descendants */
   def taxaWithDescendants(taxa: Iterable[Taxon]): BitSet =
-    BitSet.empty ++ taxa.foldLeft(mutable.BitSet.empty ++ taxa)(addDescendants)
+    taxa.foldLeft(mutable.BitSet.empty ++ taxa)(addDescendants).to(BitSet)
 
   def addDescendants(to: mutable.BitSet, from: Taxon): mutable.BitSet = {
     to ++= children(from)
