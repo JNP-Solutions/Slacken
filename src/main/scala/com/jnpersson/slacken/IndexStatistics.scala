@@ -41,6 +41,7 @@ class IndexStatistics(index: KeyValueIndex)(implicit spark: SparkSession) {
 
     val allTaxa = index.records.groupBy("taxon").agg(count("*")).as[(Taxon, Long)].collect() //Dataframe
 
+    /* Total length of reference genomes for each taxon */
     val taxaLengthArray = genomeLibrary.joinSequencesAndLabels().map { x =>
         val superkmers = spl.value.superkmerPositions(x._2)
         val superkmerSum = superkmers.map(s => s.length - (k - 1)).sum
@@ -111,6 +112,10 @@ class IndexStatistics(index: KeyValueIndex)(implicit spark: SparkSession) {
   }
 }
 
+/** Extends KrakenReport with k-mer count reports.
+ * @param genomeSizes total length of reference genomes for each taxon (supplied externally, can not be
+ * computer from the index itself)
+ * */
 class TotalKmerCountReport(taxonomy: Taxonomy, counts: Array[(Taxon, Long)], val genomeSizes: Array[(Taxon, Long)])
   extends KrakenReport(taxonomy, counts) {
 
@@ -185,37 +190,28 @@ class TotalKmerSizeAggregator(taxonomy: Taxonomy, genomeSizes: Array[(Taxon, Lon
   }
 
   def computeFullTree(): mutable.Map[Taxon, (Long, Long)] = {
-    val results = mutable.Map[Taxon, (Long, Long)]()
+    //Initialize results with the genome size and a single taxon for each node
+    val results = mutable.Map[Taxon, (Long, Long)]() ++
+      genomeSizesMap.iterator.map{ case (t, s) => (t, (s, 1L)) }
     computeLeafAggAndCounts(ROOT, results)
     results
   }
 
+  /** Traverse the tree recursively for each taxon and compute the total size of reference genomes
+   * as well as count the total number of child taxa.
+   * @param results aggregator map mapping taxon to (total genome size, total number of taxa)
+   */
   def computeLeafAggAndCounts(taxon: Taxon, results: mutable.Map[Taxon, (Long, Long)]): (Long, Long) = {
     val children = taxonomy.children(taxon)
+    val thisRes = results.getOrElse(taxon, (0L, 0L))
     children match {
-      case Nil =>
-        if (genomeSizesMap.contains(taxon)) {
-          results += (taxon -> (genomeSizesMap(taxon), 1))
-          (genomeSizesMap(taxon), 1)
-        } else {
-          results += (taxon -> (0, 0))
-          (0, 0)
-        }
-
+      case Nil => thisRes
       case childList =>
-        var genomeSizeSum = 0L
-        var genomeCountSum = 0L
-        if (genomeSizesMap.contains(taxon)) {
-          genomeSizeSum += genomeSizesMap(taxon)
-          genomeCountSum += 1
-        }
-        for {i <- childList
-             leafCounts = computeLeafAggAndCounts(i, results)} {
-          genomeSizeSum += leafCounts._1
-          genomeCountSum += leafCounts._2
-        }
-        results += (taxon -> (genomeSizeSum, genomeCountSum))
-        (genomeSizeSum, genomeCountSum)
+        val childSum = childList.map(i => computeLeafAggAndCounts(i, results)).
+          foldLeft(thisRes)((a, b) => (a._1 + b._1, a._2 + b._2))
+
+        results += (taxon -> childSum)
+        childSum
     }
   }
 
