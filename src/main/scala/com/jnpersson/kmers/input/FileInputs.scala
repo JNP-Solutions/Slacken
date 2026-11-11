@@ -24,7 +24,7 @@ import org.apache.hadoop.conf.{Configuration => HConfiguration}
 import org.apache.hadoop.io.Text
 import org.apache.spark.rdd.RDD
 import org.apache.spark.sql.expressions.Window
-import org.apache.spark.sql.functions.{collect_list, element_at, lit, monotonically_increasing_id, slice, substring}
+import org.apache.spark.sql.functions.{collect_list, element_at, input_file_name, lit, monotonically_increasing_id, slice, substring}
 import org.apache.spark.sql.{Dataset, SparkSession}
 
 import scala.collection.parallel.immutable.ParVector
@@ -240,7 +240,7 @@ class FastqTextInput(file: String)(implicit spark: SparkSession) extends HadoopI
     import spark.implicits._
 
     spark.read.text(file).
-      withColumn("file", lit(file)).
+      withColumn("file", input_file_name()).
       withColumn("rowId", monotonically_increasing_id()).
       withColumn("values", //group every 4 rows and give them the same recId
         collect_list($"value").over(Window.partitionBy("file").orderBy("rowId").rowsBetween(Window.currentRow, 3))
