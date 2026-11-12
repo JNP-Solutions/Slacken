@@ -132,67 +132,67 @@ class TotalKmerCountReport(taxonomy: Taxonomy, counts: Array[(Taxon, Long)], val
   }
 }
 
+/** Stats for a single taxon in the tree.
+ * @param totalSize total number of k-mers
+ * @param count number of genomes
+ */
+case class NodeStat(totalSize: Long = 0L, count: Long = 0L) {
+  def +(other: NodeStat): NodeStat = NodeStat(totalSize + other.totalSize, count + other.count)
+  def average: Double = if (count == 0L) 0.0 else totalSize.toDouble / count.toDouble
+}
+
 class TotalKmerSizeAggregator(taxonomy: Taxonomy, genomeSizes: Array[(Taxon, Long)]) {
   private val genomeSizesMap = genomeSizes.toMap
-  private val computedTreeMap: mutable.Map[Taxon, (Long, Long)] = computeFullTree()
+  private val computedTreeMap: mutable.Map[Taxon, NodeStat] = computeFullTree()
+
+  /** Returns valid stats for immediate children that have non-zero counts. */
+  private def childStats(taxon: Taxon): List[NodeStat] =
+    taxonomy.children(taxon).map(c => computedTreeMap.getOrElse(c, NodeStat())).filter(_.count > 0)
 
   /**
    * Average kmer count among all leaf-children of that taxon.
    * (present in the report under the column header "TKC1-LeafOnly")
-   * @param taxon
-   * @return
    */
-  def totKmerAverageS1(taxon: Taxon): Double = {
-    val s1Agg = taxonomy.children(taxon).map(child => computedTreeMap(child)).
-      reduceOption((aggSum, pair) => (aggSum._1 + pair._1, aggSum._2 + pair._2))
-      .getOrElse(computedTreeMap(taxon))
-
-    val s1AggWithTaxon = if(genomeSizesMap.contains(taxon)) (s1Agg._1 + genomeSizesMap(taxon),s1Agg._2 + 1) else s1Agg
-
-    s1AggWithTaxon._1.toDouble / s1AggWithTaxon._2.toDouble
-  }
+  def totKmerAverageS1(taxon: Taxon): Double =
+    computedTreeMap.getOrElse(taxon, NodeStat()).average
 
   /**
    * Average kmer count of average kmer counts of all first (immediate) children of that taxon.
    * (present in the report under the column header "TKC2-FirstChildren")
-   * @param taxon
-   * @return
    */
   def totKmerAverageS2(taxon: Taxon): Double = {
-    if (taxonomy.children(taxon).nonEmpty) {
-      val s2Agg = taxonomy.children(taxon).map(child => computedTreeMap(child)).filter(_._2 > 0)
-        .map(pair => pair._1.toDouble / pair._2.toDouble)
-      val s2AggWithTaxon = if(genomeSizesMap.contains(taxon)) genomeSizesMap(taxon).toDouble::s2Agg else s2Agg
-
-      s2AggWithTaxon.sum / s2AggWithTaxon.size.toDouble
+    val children = childStats(taxon)
+    if (children.nonEmpty) {
+      val childAverages = children.map(_.average)
+      val allAverages = genomeSizesMap.get(taxon).map(_.toDouble :: childAverages).getOrElse(childAverages)
+      allAverages.sum / allAverages.size.toDouble
     } else {
-      val a = computedTreeMap(taxon)
-      if (a._2 == 0) 0 else a._1.toDouble / a._2
+      totKmerAverageS1(taxon)
     }
   }
 
   /**
    * Average kmer count among all children of that taxon.
    * (present in the report under the column header "TKC3-AllChildren")
-   * @param taxon
-   * @return
    */
   def totKmerAverageS3(taxon: Taxon): Double = {
-    val childrenNonZero = taxonomy.children(taxon).map(child => computedTreeMap(child)).filter(_._2 > 0)
-    val s1Agg = childrenNonZero.reduceOption { (aggSum, pair) => (aggSum._1 + pair._1, aggSum._2 + pair._2) }
-      .getOrElse(computedTreeMap(taxon))
-    val nonZeroChildSize = childrenNonZero.size.toDouble
+    val children = childStats(taxon)
+    val totalLeafCount = computedTreeMap.getOrElse(taxon, NodeStat()).count.toDouble
+    val childCount = children.size.toDouble
+    val totalWeight = totalLeafCount + childCount
 
-    if (s1Agg._2 + nonZeroChildSize == 0) 0 else {
-      ((totKmerAverageS1(taxon) * s1Agg._2.toDouble) +
-        (totKmerAverageS2(taxon) * nonZeroChildSize)) / (s1Agg._2.toDouble + nonZeroChildSize)
+    if (totalWeight == 0.0) 0.0
+    else {
+      val s1Weighted = totKmerAverageS1(taxon) * totalLeafCount
+      val s2Weighted = totKmerAverageS2(taxon) * childCount
+      (s1Weighted + s2Weighted) / totalWeight
     }
   }
 
-  def computeFullTree(): mutable.Map[Taxon, (Long, Long)] = {
+  def computeFullTree(): mutable.Map[Taxon, NodeStat] = {
     //Initialize results with the genome size and a single taxon for each node
-    val results = mutable.Map[Taxon, (Long, Long)]() ++
-      genomeSizesMap.iterator.map{ case (t, s) => (t, (s, 1L)) }
+    val results = mutable.Map[Taxon, NodeStat]() ++
+      genomeSizesMap.iterator.map{ case (t, s) => (t, NodeStat(s, 1L)) }
     computeLeafAggAndCounts(ROOT, results)
     results
   }
@@ -201,14 +201,16 @@ class TotalKmerSizeAggregator(taxonomy: Taxonomy, genomeSizes: Array[(Taxon, Lon
    * as well as count the total number of child taxa.
    * @param results aggregator map mapping taxon to (total genome size, total number of taxa)
    */
-  def computeLeafAggAndCounts(taxon: Taxon, results: mutable.Map[Taxon, (Long, Long)]): (Long, Long) = {
+  def computeLeafAggAndCounts(taxon: Taxon, results: mutable.Map[Taxon, NodeStat]): NodeStat = {
     val children = taxonomy.children(taxon)
-    val thisRes = results.getOrElse(taxon, (0L, 0L))
+    val thisRes = results.getOrElse(taxon, NodeStat())
     children match {
-      case Nil => thisRes
+      case Nil =>
+        results += (taxon -> thisRes)
+        thisRes
       case childList =>
         val childSum = childList.map(i => computeLeafAggAndCounts(i, results)).
-          foldLeft(thisRes)((a, b) => (a._1 + b._1, a._2 + b._2))
+          foldLeft(thisRes)(_ + _)
 
         results += (taxon -> childSum)
         childSum

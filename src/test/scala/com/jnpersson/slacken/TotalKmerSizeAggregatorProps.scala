@@ -45,5 +45,37 @@ class TotalKmerSizeAggregatorProps extends AnyFunSuite with ScalaCheckPropertyCh
     }
   }
 
+  test("S1, S3, S3 stats are computed correctly for a simple taxonomy tree") {
+    // Tree: ROOT (1) -> A (2), B (3)
+    // A -> A1 (4), A2 (5)
+    // Leaf sizes: A1 -> 100, A2 -> 200, B -> 300
+    val nodes = Array(
+      (1, 1, "root"),
+      (2, 1, "genus"),
+      (3, 1, "species"),
+      (4, 2, "species"),
+      (5, 2, "species")
+    )
+    val taxonomy = Taxonomy.fromNodesAndNames(nodes, nodes.iterator.map(n => (n._1, s"Taxon ${n._1}")), Seq.empty)
+    val genomeSizes = Array[(Taxon, Long)]((4, 100), (5, 200), (3, 300))
+    val agg = new TotalKmerSizeAggregator(taxonomy, genomeSizes)
+
+    // For A (taxon 2):
+    // Leaf children: A1 (100), A2 (200). Sum = 300, Count = 2. S1 = 150.0
+    agg.totKmerAverageS1(2) should equal(150.0)
+    // First children: A1 (100.0), A2 (200.0). Average of averages = 150.0
+    agg.totKmerAverageS2(2) should equal(150.0)
+    // S3: (150 * 2 + 150 * 2) / (2 + 2) = 150.0
+    agg.totKmerAverageS3(2) should equal(150.0)
+
+    // For ROOT (taxon 1):
+    // Leaf children: 4 (100), 5 (200), 3 (300). Sum = 600, Count = 3. S1 = 200.0
+    agg.totKmerAverageS1(Taxonomy.ROOT) should equal(200.0)
+    // First children of ROOT: A (avg 150.0), B (avg 300.0). Average = 225.0
+    agg.totKmerAverageS2(Taxonomy.ROOT) should equal(225.0)
+    // S3 of ROOT: S1 * 3 + S2 * 2 / (3 + 2) = (200 * 3 + 225 * 2) / 5 = (600 + 450) / 5 = 210.0
+    agg.totKmerAverageS3(Taxonomy.ROOT) should equal(210.0)
+  }
+
 }
 
