@@ -34,7 +34,7 @@ class BitRepresentationProps extends AnyFunSuite with ScalaCheckPropertyChecks {
   test("Bitwise reverseComplement") {
     forAll(ms) { m =>
       whenever (m >= 1 && m <= 32) {
-        val mask = -1L >>> (64 - 2 * m)
+        val mask = BitRepresentation.reverseComplementMask(m)
 
         forAll(encodedMinimizers(m)) { min =>
           val rev = BitRepresentation.reverseComplement(min, m, mask)
@@ -48,7 +48,7 @@ class BitRepresentationProps extends AnyFunSuite with ScalaCheckPropertyChecks {
   test("Reverse complement populates NTBitArray") {
     forAll(ms) { m =>
       whenever (m >= 1 && m <= 32) {
-        val mask = -1L >>> (64 - 2 * m)
+        val mask = BitRepresentation.reverseComplementMask(m)
 
         forAll(encodedMinimizers(m)) { min =>
           val rev = BitRepresentation.reverseComplement(min, m, mask)
@@ -66,8 +66,8 @@ class BitRepresentationProps extends AnyFunSuite with ScalaCheckPropertyChecks {
       whenever(m >= 1 && m <= 32) {
         forAll(encodedMinimizers(m)) { min =>
           val lmin = min << (64 - 2 * min) //left aligned
-          val lrev = BitRepresentation.reverseComplementLeftAligned(lmin, -1)
-          val lrevrev = BitRepresentation.reverseComplementLeftAligned(lrev, -1)
+          val lrev = BitRepresentation.reverseComplement32(lmin)
+          val lrevrev = BitRepresentation.reverseComplement32(lrev)
           lrevrev should equal(lmin)
         }
       }

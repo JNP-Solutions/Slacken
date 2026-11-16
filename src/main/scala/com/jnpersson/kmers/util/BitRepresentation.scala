@@ -72,16 +72,27 @@ object BitRepresentation {
     (kmer >>> 32) | (kmer << 32)
   }
 
-  /** Reverse complement an encoded NT sequence that is right-aligned in a long */
+  def reverseComplementMask(m: Int): Long =
+    -1L >>> (64 - 2 * m)
+
+  /** Reverse complement an encoded NT sequence in a long.
+   *
+   * @param encodedNTs     the right-aligned encoded sequence to process
+   * @param width          length of the sequence in hte long
+   * @param complementMask The mask used to flip the bits (XOR), which alters each bit pair into its complement,
+   *                       after moving bit pairs to the right position.
+   *                       May be computed using [[reverseComplementMask()]]. If -1 is used, bits outside the range of the sequence will
+   *                       also be flipped.
+   */
   def reverseComplement(encodedNTs: Long, width: Int, complementMask: Long): Long = {
     var kmer = swapNTSequence(encodedNTs)
     kmer = kmer >>> (64 - width * 2)
     kmer ^ complementMask
   }
 
-  /** Reverse complement an encoded NT sequence that is left-aligned in a long */
-  def reverseComplementLeftAligned(encodedNTs: Long, complementMask: Long): Long =
-    swapNTSequence(encodedNTs) ^ complementMask
+  /** Reverse complement a 32 bp encoded NT sequence. */
+  def reverseComplement32(encodedNTs: Long): Long =
+    swapNTSequence(encodedNTs) ^ -1L
 
   /**
    * Map a single byte to a quad-string for unpacking.

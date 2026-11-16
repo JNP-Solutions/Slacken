@@ -262,10 +262,10 @@ final case class NTBitArray(data: Array[Long], size: Int) extends Ordered[NTBitA
     val l = data.length
     val shiftAmt = (size % 32) * 2
 
-    buffer.data(0) = BitRepresentation.reverseComplementLeftAligned(data(l - 1), -1L)
+    buffer.data(0) = BitRepresentation.reverseComplement32(data(l - 1))
     var i = 1
     while (i < l) {
-      buffer.data(i) = BitRepresentation.reverseComplementLeftAligned(data(l - 1 - i), -1L)
+      buffer.data(i) = BitRepresentation.reverseComplement32(data(l - 1 - i))
       if (shiftAmt > 0)
         buffer.data(i - 1) = buffer.data(i - 1) << (64 - shiftAmt) | (buffer.data(i) >>> shiftAmt)
       i += 1
