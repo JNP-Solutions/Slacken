@@ -25,7 +25,7 @@ import KmerTable.BuildParams
 import java.nio.ByteBuffer
 import scala.annotation.tailrec
 
-/** Methods for decoding NT sequences with reusable buffers. */
+/** Methods for decoding NT sequences into readable strings with reusable buffers. */
 class NTBitDecoder {
   private var buffer: ByteBuffer = ByteBuffer.allocate(64)
   private val builder = new StringBuilder()
@@ -167,9 +167,6 @@ object NTBitArray {
     destination.addLongUnsafe(x)
   }
 
-  /**
-   * A decoder that can decode NT sequences of a fixed max length.
-   */
   def decoder: NTBitDecoder =
     new NTBitDecoder
 
