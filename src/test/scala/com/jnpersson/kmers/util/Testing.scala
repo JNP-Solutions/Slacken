@@ -74,10 +74,10 @@ object Testing {
     def listIterator: Iterator[List[Long]] =
       t.iterator.map(_.toList)
 
-    //as above but for k-mers with nonzero tags
+    //as above but for k-mers with nonzero tags (count in the low 32 bits of the packed bucket tag column)
     def presentListIterator: Iterator[List[Long]] = {
-      val tag = t.kmerWidth + 1
-      t.indexIterator.filter(i => t.kmers(tag)(i) > 0).map(i => t(i).toList)
+      val tag = t.kmerWidth
+      t.indexIterator.filter(i => t.kmers(tag)(i).toInt > 0).map(i => t(i).toList)
     }
   }
 
