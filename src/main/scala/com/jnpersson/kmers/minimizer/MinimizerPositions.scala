@@ -19,29 +19,30 @@ package com.jnpersson.kmers.minimizer
 
 import com.jnpersson.kmers.util.{KmerTable, NTBitArray}
 
-object MinimizerPositions {
-  final val VALID = 1
-  final val INVALID = 0
-}
+import scala.collection.mutable
 
 /** This class adapts KmerTable for use as a list of minimizers of some underlying sequence.
  * This is more memory efficient than representing each NTBitArray as an object by itself.
  * Each entry in the KmerTable corresponds to a position in a sequence.
- * A single tag indicates whether the minimizer is valid or not.
+ * A single bit indicates whether the minimizer is valid or not.
  *
  * @param data The minimizer data
  * @param width the length of each minimizer
+ * @param validPositions positions of valid minimizers
  */
-final class MinimizerPositions(val data: KmerTable, width: Int) extends IndexedSeq[NTBitArray] {
+final class MinimizerPositions(val data: KmerTable, width: Int, validPositions: mutable.BitSet)
+  extends IndexedSeq[NTBitArray] {
   private val longsPerRecord = data.kmerWidth
   private val validTag = data.kmerWidth
 
   def isValid(position: Int): Boolean =
-    data.kmers(validTag)(position) == MinimizerPositions.VALID
+    validPositions.contains(position)
 
-  def setValid(position: Int, flag: Long): Unit = {
-    data.kmers(validTag)(position) = flag
-  }
+  def setValid(position: Int, flag: Boolean): Unit =
+    if (flag)
+      validPositions.addOne(position)
+    else
+      validPositions.subtractOne(position)
 
   /** Obtain the minimizer for a given position. Allocates a new object. */
   override def apply(idx: Int): NTBitArray =

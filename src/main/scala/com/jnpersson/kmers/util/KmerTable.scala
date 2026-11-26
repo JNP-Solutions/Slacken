@@ -158,7 +158,9 @@ class KmerTableBuilder(width: Int, tagWidth: Int, sizeEstimate: Int, k: Int) {
   protected val buffers = Array.fill(width)(new Array[Long](sizeEstimate))
 
   /** Number of items stored in the buffers */
-  protected var size = 0
+  protected var size_ = 0
+
+  def size: Int = size_
 
   def ensureSize(reqSize: Int): Unit = {
     if (buffers(0).length < reqSize) {
@@ -179,13 +181,13 @@ class KmerTableBuilder(width: Int, tagWidth: Int, sizeEstimate: Int, k: Int) {
    * The buffers may grow when this method is called.
    */
   def beginRow(): Unit = {
-    ensureSize(size + 1)
+    ensureSize(size_ + 1)
   }
 
   /** Complete a row in this table.
    */
   def finishRow(): Unit = {
-    size += 1
+    size_ += 1
   }
 
   /** Add a single long value. Calling this method 'width' times adds a single k-mer to the table. */
@@ -202,7 +204,7 @@ class KmerTableBuilder(width: Int, tagWidth: Int, sizeEstimate: Int, k: Int) {
    * Users are responsible for calling beginRow() and finishRow() as needed.
    */
   def addLongUnsafe(x: Long): Unit = {
-    buffers(writeColumn)(size) = x
+    buffers(writeColumn)(size_) = x
     writeColumn += 1
     writeColumn = writeColumn % width
   }
@@ -224,7 +226,7 @@ class KmerTableBuilder(width: Int, tagWidth: Int, sizeEstimate: Int, k: Int) {
     beginRow()
     var i = 0
     while (i < xs.length) {
-      buffers(i)(size) = xs(i)
+      buffers(i)(size_) = xs(i)
       i += 1
     }
     finishRow()
@@ -242,15 +244,15 @@ class KmerTableBuilder(width: Int, tagWidth: Int, sizeEstimate: Int, k: Int) {
    * @return The resulting k-mer table
    */
   def result(sort: Boolean): KmerTable = {
-    if (size > 0 && sort) {
-      com.jnpersson.util.LongArrays.radixSort(buffers, 0, size)
+    if (size_ > 0 && sort) {
+      com.jnpersson.util.LongArrays.radixSort(buffers, 0, size_)
     }
     width - tagWidth match {
-      case 1 => new KmerTable1(buffers, width, tagWidth, k, size)
-      case 2 => new KmerTable2(buffers, width, tagWidth, k, size)
-      case 3 => new KmerTable3(buffers, width, tagWidth, k, size)
-      case 4 => new KmerTable4(buffers, width, tagWidth, k, size)
-      case _ => new KmerTableN(buffers, width, tagWidth, k, size)
+      case 1 => new KmerTable1(buffers, width, tagWidth, k, size_)
+      case 2 => new KmerTable2(buffers, width, tagWidth, k, size_)
+      case 3 => new KmerTable3(buffers, width, tagWidth, k, size_)
+      case 4 => new KmerTable4(buffers, width, tagWidth, k, size_)
+      case _ => new KmerTableN(buffers, width, tagWidth, k, size_)
     }
   }
 }
@@ -263,7 +265,7 @@ final class KmerTableBuilder1(width: Int, tagWidth: Int, sizeEstimate: Int, k: I
 
   override def addRow(xs: Array[Long]): Unit = {
     beginRow()
-    buffers(0)(size) = xs(0)
+    buffers(0)(size_) = xs(0)
     finishRow()
   }
 }
@@ -276,8 +278,8 @@ final class KmerTableBuilder2(width: Int, tagWidth: Int, sizeEstimate: Int, k: I
 
   override def addRow(xs: Array[Long]): Unit = {
     beginRow()
-    buffers(0)(size) = xs(0)
-    buffers(1)(size) = xs(1)
+    buffers(0)(size_) = xs(0)
+    buffers(1)(size_) = xs(1)
     finishRow()
   }
 }
@@ -291,9 +293,9 @@ final class KmerTableBuilder3(width: Int, tagWidth: Int, sizeEstimate: Int, k: I
 
   override def addRow(xs: Array[Long]): Unit = {
     beginRow()
-    buffers(0)(size) = xs(0)
-    buffers(1)(size) = xs(1)
-    buffers(2)(size) = xs(2)
+    buffers(0)(size_) = xs(0)
+    buffers(1)(size_) = xs(1)
+    buffers(2)(size_) = xs(2)
     finishRow()
   }
 }

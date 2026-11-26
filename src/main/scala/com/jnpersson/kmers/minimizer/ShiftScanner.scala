@@ -21,6 +21,8 @@ import com.jnpersson.kmers.NTSeq
 import com.jnpersson.kmers.util.BitRepresentation._
 import com.jnpersson.kmers.util.{Arrays, BitRepresentation, InvalidNucleotideException, KmerTable, NTBitArray}
 
+import scala.collection.mutable
+
 /**
  * Bit-shift scanner for fixed width motifs. Identifies all valid (according to some [[MinimizerPriorities]])
  * motifs/minimizers in a sequence.
@@ -88,7 +90,8 @@ final case class ShiftScanner(priorities: MinimizerPriorities) {
 
     //K-mer table to store minimizer data for each sequence position in a memory efficient way.
     // The tag field will indicate whether the entry is valid (1) at a given position.
-    val matches = KmerTable.builder(width, size, 1)
+    val matches = KmerTable.builder(width, size, 0)
+    val validPositions = new mutable.BitSet(size)
 
     //Position that we are reading from the input
     var pos = 0
@@ -97,10 +100,9 @@ final case class ShiftScanner(priorities: MinimizerPriorities) {
     while ((validSize < width - 1) && pos < size) {
       val x = data(pos)
       if (x != WHITESPACE) {
-        matches.skipRow() //Sets the valid tag to 0 for this position
+        matches.skipRow()
         window.shiftAddBP(x.toByte)
         encoded += x
-
         validSize += 1
       }
       pos += 1
@@ -118,7 +120,7 @@ final case class ShiftScanner(priorities: MinimizerPriorities) {
         if (priority ne empty) {
           matches.beginRow()
           matches.addLongsUnsafe(priorityBuffer.data)
-          matches.addLongUnsafe(MinimizerPositions.VALID)
+          validPositions += matches.size
           matches.finishRow()
         } else {
           matches.skipRow()
@@ -127,7 +129,7 @@ final case class ShiftScanner(priorities: MinimizerPriorities) {
       pos += 1
     }
     val finalMatches = matches.result(false)
-    (encoded.result, new MinimizerPositions(finalMatches, width))
+    (encoded.result, new MinimizerPositions(finalMatches, width, validPositions))
   }
 
   /**
