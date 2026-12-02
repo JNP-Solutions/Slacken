@@ -26,7 +26,7 @@ import scala.collection.mutable
 /** Source of tags for a set of k-mers arranged in two dimensions,
  * where the row identifies a super-mer and the col identifies a k-mer position in the super-mer */
 trait TagProvider {
-  def tagWidth: Int
+  def tagWidth: Int = 1
 
   /** Write tags for a specific row and column to the builder */
   def writeForRowCol(row: Int, col: Int, to: KmerTableBuilder): Unit
@@ -41,10 +41,6 @@ trait RowTagProvider {
   def writeForCol(col: Int, to: KmerTableBuilder): Unit
 
   def isPresent(col: Int): Boolean = true
-}
-
-object EmptyRowTagProvider extends RowTagProvider {
-  override def writeForCol(col: Int, to: KmerTableBuilder): Unit = {}
 }
 
 /** Wrap a TagProvider into a RowTagProvider by fixing the row */
@@ -99,7 +95,6 @@ object KmerTable {
    */
   def fromSegments(segments: Iterable[NTBitArray], abundances: Array[Int], bpar: BuildParams): KmerTable = {
     val provider = new TagProvider {
-      def tagWidth = 1
       override def writeForRowCol(row: Int, col: Int, to: KmerTableBuilder): Unit = {
         //Here, the abundance is the same for each column in the row
         to.addLong(abundances(row))

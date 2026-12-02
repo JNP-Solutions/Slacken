@@ -501,11 +501,10 @@ final case class NTBitArray(data: Array[Long], size: Int) extends Ordered[NTBitA
    * @param destination builder to write to
    * @param k k
    * @param orientation orientation filter for k-mers
-   * @param provider function to generate extra (tag) data for the k-mer starting at each column (offset). By
-   *                        default, no extra data is generated.
+   * @param provider function to generate extra (tag) data for the k-mer starting at each column (offset).
    */
   def writeKmersToBuilder(destination: KmerTableBuilder, k: Int, orientation: Orientation,
-                          provider: RowTagProvider = EmptyRowTagProvider): Unit = {
+                          provider: RowTagProvider): Unit = {
     val lastKmer = sliceAsLongArray(0, k)
     var i = 0
     if (provider.isPresent(i) && (orientation == Unchanged || sliceIsForwardOrientation(i, k))) {
