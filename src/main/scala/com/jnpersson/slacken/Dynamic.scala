@@ -134,7 +134,10 @@ class Dynamic(base: KeyValueIndex, genomes: GenomeLibrary,
   /** Counting method that counts the number of reads classified per taxon to aid taxon set filtering */
   def classifiedReadsPerTaxon(subjects: Dataset[InputFragment], confidenceThreshold: Double): Array[(Taxon, Long)] = {
     val cls = new Classifier(base)
-    val classified = cls.classify(subjects, cpar, confidenceThreshold)
+
+    //Force perReadOutput=false for efficiency as we only need to count reads
+    val classified = cls.classify(subjects,
+      cpar.copy(perReadOutput = false), confidenceThreshold)
     classified.where($"classified" === true).
       select("taxon").
       groupBy("taxon").agg(count("*")).as[(Taxon, Long)].
@@ -345,8 +348,7 @@ class Dynamic(base: KeyValueIndex, genomes: GenomeLibrary,
 
       val t = startTimer("Classify reads")
       val cls = new Classifier(dynamicIndex)
-      val hits = cls.collectHitsBySequence(reads)
-      cls.classifyHitsAndWrite(hits, outputLocation, cpar)
+      cls.classifyAndWrite(reads, outputLocation, cpar)
       t.finish()
     } finally {
       records.unpersist()
