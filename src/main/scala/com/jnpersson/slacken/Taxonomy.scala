@@ -117,26 +117,36 @@ object Taxonomy {
    * @return
    */
   def load(dir: String)(implicit spark: SparkSession): Taxonomy = {
-    val nodes = HDFSUtil.getSource(nodesFile(dir)).
-      getLines().map(_.split("\\|")).
-      map(x => (x(0).trim.toInt, x(1).trim.toInt, x(2).trim))
+    val nodesS = HDFSUtil.getSource(nodesFile(dir))
+    val namesS = HDFSUtil.getSource(namesFile(dir))
+    val mergedS = if (HDFSUtil.fileExists(mergedFile(dir)))
+      Some(HDFSUtil.getSource(mergedFile(dir)))
+    else None
 
-    val names = HDFSUtil.getSource(namesFile(dir)).
-      getLines().map(_.split("\\|")).
-      flatMap(x => {
-        val nameType = x(3).trim
-        if (nameType == "scientific name") {
-          Some((x(0).trim.toInt, x(1).trim))
-        } else None
-      })
+    try {
+      val nodes = nodesS.getLines().map(_.split("\\|")).
+        map(x => (x(0).trim.toInt, x(1).trim.toInt, x(2).trim))
 
-    val merged = if (HDFSUtil.fileExists(mergedFile(dir))) {
-      HDFSUtil.getSource(mergedFile(dir)).
+      val names = namesS.
+        getLines().map(_.split("\\|")).
+        flatMap(x => {
+          val nameType = x(3).trim
+          if (nameType == "scientific name") {
+            Some((x(0).trim.toInt, x(1).trim))
+          } else None
+        })
+
+      val merged = mergedS.map(_.
         getLines().map(_.split("\\|")).
         map(x => (x(0).trim.toInt, x(1).trim.toInt))
-    } else Iterator.empty
+      ).getOrElse(Iterator.empty)
 
-    Taxonomy.fromNodesAndNames(nodes.toArray[(Taxon, Taxon, String)], names, merged.toArray[(Taxon, Taxon)])
+      Taxonomy.fromNodesAndNames(nodes.toArray[(Taxon, Taxon, String)], names, merged.toArray[(Taxon, Taxon)])
+    } finally {
+      namesS.close()
+      nodesS.close()
+      for { m <- mergedS } m.close()
+    }
   }
 
   /**
