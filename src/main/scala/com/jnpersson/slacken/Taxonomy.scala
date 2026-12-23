@@ -119,9 +119,7 @@ object Taxonomy {
   def load(dir: String)(implicit spark: SparkSession): Taxonomy = {
     val nodesS = HDFSUtil.getSource(nodesFile(dir))
     val namesS = HDFSUtil.getSource(namesFile(dir))
-    val mergedS = if (HDFSUtil.fileExists(mergedFile(dir)))
-      Some(HDFSUtil.getSource(mergedFile(dir)))
-    else None
+    val mergedS = HDFSUtil.optionalSource(mergedFile (dir))
 
     try {
       val nodes = nodesS.getLines().map(_.split("\\|")).

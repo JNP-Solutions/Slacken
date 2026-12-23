@@ -103,6 +103,11 @@ object HDFSUtil {
   def getSource(location: String)(implicit spark: SparkSession): Source =
     Source.fromInputStream(getInputStream(location))
 
+  def optionalSource(location: String)(implicit spark: SparkSession): Option[Source] =
+    if (HDFSUtil.fileExists(location))
+      Some(getSource(location))
+    else None
+
   def sourceLines(location: String)(implicit spark: SparkSession): Iterable[String] =
     new Iterable[String] {
       override def iterator: Iterator[String] =
