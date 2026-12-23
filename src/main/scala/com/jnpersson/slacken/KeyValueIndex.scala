@@ -96,7 +96,7 @@ final class KeyValueIndex(val records: DataFrame, val params: IndexParams, val t
     } else {
         minimizersTaxa.
         repartition(idColumns: _*).
-        distinct
+        distinct()
     }
   }
 

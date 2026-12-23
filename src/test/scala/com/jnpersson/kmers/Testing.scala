@@ -148,7 +148,7 @@ object TestGenerators {
   /** Shrink m and k while maintaining: m >= 1, k >= m */
   implicit def shrinkMAndK: Shrink[(Int, Int)] =
     Shrink { case (m, k) =>
-      shrink(m).filter(_ >= 1).map((_, k)) append
+      shrink(m).filter(_ >= 1).map((_, k)) lazyAppendedAll
         shrink(k).filter(_ >= m).map((m, _))
     }
 
