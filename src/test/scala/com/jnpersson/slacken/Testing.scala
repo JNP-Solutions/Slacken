@@ -176,7 +176,7 @@ object TestData {
     new FileInputs(List("testData/slacken/slacken_tinydata.fna"), k)
 
   def library(k: Int)(implicit spark: SparkSession): GenomeLibrary =
-    GenomeLibrary(inputs(k), "testData/slacken/seqid2taxid.map")
+    new GenomeLibrary(inputs(k), List("testData/slacken/seqid2taxid.map"))
 
   def minPriorities(m: Int, s: Int): MinimizerPriorities =
     if (s > 0)

@@ -21,7 +21,7 @@ package com.jnpersson.slacken.analysis
 import com.jnpersson.slacken.Taxonomy
 import com.jnpersson.slacken.Taxonomy.ROOT
 
-import scala.collection.immutable.BitSet
+import scala.collection.BitSet
 
 class UniFrac(tax: Taxonomy, sample1: BitSet, sample2: BitSet) {
 

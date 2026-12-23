@@ -93,7 +93,7 @@ class ClassifierTest extends AnyFunSuite with ScalaCheckPropertyChecks with Spar
           val params = IndexParams(spark.sparkContext.broadcast(splitter), 16, location)
           val idx = makeIdx(params, taxonomy)
 
-          val minimizers = idx.makeRecords(genomesLabels)
+          val minimizers = idx.makeRecords(genomesLabels, true)
 
           //The property of known reads classifying correctly.
           val cls = new Classifier(idx.withRecords(minimizers))

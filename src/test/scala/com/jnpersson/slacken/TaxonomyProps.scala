@@ -52,7 +52,6 @@ class TaxonomyProps extends Properties("Taxonomy") {
         }
       )
     }
-
   property("isLeafNode") =
     forAll(taxonomies(100)) { tax =>
       all(

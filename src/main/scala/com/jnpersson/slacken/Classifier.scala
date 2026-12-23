@@ -217,7 +217,8 @@ class Classifier(index: KeyValueIndex)(implicit spark: SparkSession) {
       _ = println(s"Generating report for $loc")
       report = reportFromWrittenClassifications(loc)
       sampleId = d.replaceFirst("sample=", "")
-      _ = HDFSUtil.usingWriter(Classifier.reportOutputLocation(location, sampleId), wr => report.print(wr))
+      writeLoc = Classifier.reportOutputLocation(location, sampleId)
+      _ = KrakenReport.writeStandardReport(report, writeLoc)
     } yield sampleId
 
   /** Read back written classifications from writeOutput to produce a KrakenReport. */
@@ -376,7 +377,7 @@ class SQLClassifier(index: KeyValueIndex)(implicit spark: SparkSession) {
       (sample, countByTaxon) <- sampleIterator
       report = new KrakenReport(index.taxonomy, countByTaxon)
       loc = Classifier.reportOutputLocation(location, sample)
-      _ = HDFSUtil.usingWriter(loc, wr => report.print(wr))
+      _ = KrakenReport.writeStandardReport(report, loc)
     } yield sample
     samples.toList
   }

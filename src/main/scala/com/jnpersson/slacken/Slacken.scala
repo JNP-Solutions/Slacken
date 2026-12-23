@@ -117,7 +117,7 @@ class SlackenConf(args: Seq[String])(implicit spark: SparkSession) extends Spark
     val inFiles = HDFSUtil.findFiles(location + "/library", ".fna")
     println(s"Discovered input files: $inFiles")
     val reader = inputReader(inFiles, k, Ungrouped)(spark)
-    GenomeLibrary(reader, s"$location/seqid2taxid.map")
+    new GenomeLibrary(reader, List(s"$location/seqid2taxid.map"))
   }
 
   val build = new SparkCmd("build") with MinimizerCLIConf with RequireIndex with RequireTaxonomy {
@@ -157,7 +157,7 @@ class SlackenConf(args: Seq[String])(implicit spark: SparkSession) extends Spark
 
       val ni2 = loadIndex()
       ni2.showIndexStats(None)
-      GenomeLibrary.inputStats(genomes.labelFile, getTaxonomy(index()))
+      GenomeLibrary.inputStats(genomes.taxonLabels, getTaxonomy(index()))
       ni2.report(index(), None)
     }
   }
@@ -365,7 +365,7 @@ class SlackenConf(args: Seq[String])(implicit spark: SparkSession) extends Spark
     def run(): Unit = {
       val t = getTaxonomy
       for { l <- labels } {
-        GenomeLibrary.inputStats (l, t)
+        GenomeLibrary.inputStats (GenomeLibrary.getTaxonLabels(l), t)
       }
     }
   }

@@ -35,14 +35,13 @@ class IndexStatistics(index: KeyValueIndex)(implicit spark: SparkSession) {
    * @param genomeLibrary
    * @return
    */
-  def totalKmerCountReport(genomeLibrary: GenomeLibrary): TotalKmerCountReport = {
+  def totalKmerCountReport(genomeLibrary: GenomeSource): TotalKmerCountReport = {
     val k = index.params.k
     val spl = index.bcSplit
 
     val allTaxa = index.records.groupBy("taxon").agg(count("*")).as[(Taxon, Long)].collect() //Dataframe
 
-    /* Total length of reference genomes for each taxon */
-    val taxaLengthArray = genomeLibrary.joinSequencesAndLabels().map { x =>
+    val taxaLengthArray = genomeLibrary.taxaAndSequences().map { x =>
         val superkmers = spl.value.superkmerPositions(x._2)
         val superkmerSum = superkmers.map(s => s.length - (k - 1)).sum
         (x._1, superkmerSum)
@@ -60,7 +59,7 @@ class IndexStatistics(index: KeyValueIndex)(implicit spark: SparkSession) {
    *                     to build the index)
    */
   def showTaxonCoverageStats(genomes: GenomeLibrary): Unit = {
-    val inputSequences = genomes.joinSequencesAndLabels()
+    val inputSequences = genomes.taxaAndSequences()
     val mins = index.minimizers.find(inputSequences)
 
     //1. Count how many times per input taxon each minimizer occurs
@@ -84,8 +83,8 @@ class IndexStatistics(index: KeyValueIndex)(implicit spark: SparkSession) {
    * @param genomes
    * @return
    */
-  def showTaxonFullCoverageStats(genomes: GenomeLibrary): Dataset[(Taxon, String, String)] = {
-    val inputSequences = genomes.joinSequencesAndLabels()
+  def showTaxonFullCoverageStats(genomes: GenomeSource): Dataset[(Taxon, String, String)] = {
+    val inputSequences = genomes.taxaAndSequences()
     val mins = index.minimizers.find(inputSequences)
 
     //1. Count how many times per input taxon each minimizer occurs

@@ -309,20 +309,17 @@ class BrackenWeights(keyValueIndex: KeyValueIndex, readLen: Int)(implicit val sp
    * @param taxa    A taxon filter for the genomes (only included taxa will be simulated)
    * @return All classified reads, counted by destination and source pairs.
    */
-  def buildWeights(library: GenomeLibrary, taxa: BitSet): DataFrame = {
-
-    val titlesTaxa = library.getTaxonLabels.toDF("header", "taxon")
+  def buildWeights(library: GenomeSource, taxa: BitSet): DataFrame = {
 
     val readLen = this.readLen
-    val idSeqDF = library.inputs.withK(readLen).getInputFragments(withAmbiguous = true)
-    val presentTaxon = udf((x: Taxon) => taxa.contains(x))
+    val newSource = library.withK(readLen).
+      taxaAndFragments(taxonFilter = Some(taxa), withAmbiguous = true)
 
     //Find all fragments of genomes
-    val fragments = idSeqDF.join(titlesTaxa, List("header")).
+    val fragments = newSource.
       select($"taxon",
         regexp_replace($"nucleotides", "\\s+", "").as("nucleotides"),
         $"header", $"location").
-      where(presentTaxon($"taxon")).
       as[TaxonFragment].
       flatMap(_.splitToMaxLength(FRAGMENT_MAX, readLen))
 
@@ -361,7 +358,7 @@ class BrackenWeights(keyValueIndex: KeyValueIndex, readLen: Int)(implicit val sp
    * @param tempLocation location to write the temporary table
    * @return the resulting table
    */
-  def buildWeightsGradually(library: GenomeLibrary, taxa: BitSet, tempLocation: String): DataFrame = {
+  def buildWeightsGradually(library: GenomeSource, taxa: BitSet, tempLocation: String): DataFrame = {
     //Break the genomes up into chunks and gradually append to the table,
     //in order to reduce the impact of interrupted spark nodes
     for {group <- taxa.grouped(taxa.size / 5)} {
@@ -395,7 +392,7 @@ class BrackenWeights(keyValueIndex: KeyValueIndex, readLen: Int)(implicit val sp
    * @param gradual        If true, weights will be computed gradually and appended to a temporary table,
    *                       making the job more resilient to interrupted nodes
    */
-  def buildAndWriteWeights(library: GenomeLibrary, taxa: BitSet, outputLocation: String, gradual: Boolean = false): Unit = {
+  def buildAndWriteWeights(library: GenomeSource, taxa: BitSet, outputLocation: String, gradual: Boolean = false): Unit = {
     val tempLocation = outputLocation + "_tmp"
     val reads =
       if (gradual)

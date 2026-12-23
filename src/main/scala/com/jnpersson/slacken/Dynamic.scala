@@ -75,7 +75,7 @@ final case class GoldSetOptions(taxonFile: String, promoteRank: Option[Rank], cl
  * @param goldSetOpts              parameters for deciding whether to get stats or classify wrt gold standard
  * @param outputLocation           prefix location for output files
  */
-class Dynamic(base: KeyValueIndex, genomes: GenomeLibrary,
+class Dynamic(base: KeyValueIndex, genomes: GenomeSource,
               reclassifyRank: Rank,
               taxonCriteria: TaxonCriteria,
               cpar: ClassifyParams,

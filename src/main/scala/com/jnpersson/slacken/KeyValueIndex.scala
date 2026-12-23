@@ -81,16 +81,23 @@ final class KeyValueIndex(val records: DataFrame, val params: IndexParams, val t
 
   /** Given input genomes and their taxon IDs, build index records of minimizers and LCA taxa.
    * @param taxaSequences pairs of (taxon, genome DNA)
+   * @param lcaAggregation Whether to apply LCA aggregation to taxon assignments
    * @return index records
    */
-  def makeRecords(taxaSequences: Dataset[(Taxon, NTSeq)]): DataFrame = {
+  def makeRecords(taxaSequences: Dataset[(Taxon, NTSeq)], lcaAggregation: Boolean): DataFrame = {
     val minimizersTaxa = minimizers.find(taxaSequences)
 
     val bcTax = this.bcTaxonomy
-    val udafLca = udaf(TaxonLCA(bcTax))
-    minimizersTaxa.
-      groupBy(idColumns: _*).
-      agg(udafLca($"taxon").as("taxon"))
+    if (lcaAggregation) {
+      val udafLca = udaf(TaxonLCA(bcTax))
+      minimizersTaxa.
+        groupBy(idColumns: _*).
+        agg(udafLca($"taxon").as("taxon"))
+    } else {
+        minimizersTaxa.
+        repartition(idColumns: _*).
+        distinct
+    }
   }
 
   /**
@@ -98,28 +105,27 @@ final class KeyValueIndex(val records: DataFrame, val params: IndexParams, val t
    *
    * @param library     Input data
    * @param taxonFilter If given, limit input sequences to only taxa in this set (and their descendants)
+   * @param lcaAggregation Whether to apply LCA aggregation to taxon assignments
    * @return index records
    */
-  def makeRecords(library: GenomeLibrary, taxonFilter: Option[BitSet] = None): DataFrame = {
+  def makeRecords(library: GenomeSource, taxonFilter: Option[BitSet] = None,
+                  lcaAggregation: Boolean = true): DataFrame = {
     val input = taxonFilter match {
-      case Some(tf) =>
-        val titlesTaxa = library.getTaxonLabels.
-          filter(l => tf.contains(l._2)).as[(SeqTitle, Taxon)].toDF("header", "taxon").cache() //TODO unpersist
+      case Some(_) =>
+        val newInputs = library.taxaAndSequences(taxonFilter)
 
-        println("Construct dynamic records from:")
-        titlesTaxa.select(countDistinct($"header"), countDistinct($"taxon")).show()
+//        println("Construct filtered records from:")
+//        newInputs.select(countDistinct($"header"), countDistinct($"taxon")).show()
 
-        library.inputs.getInputFragments().join(titlesTaxa, List("header")).
-          select("taxon", "nucleotides").as[(Taxon, NTSeq)].
-          repartition(params.buckets, List(): _*)
+        newInputs.repartition(params.buckets, List(): _*)
       case None =>
-        library.joinSequencesAndLabels()
+        library.taxaAndSequences()
     }
 
     val bcTax = this.bcTaxonomy
     val isValid = udf((t: Taxon) => bcTax.value.isDefined(t))
     val filtered = input.filter(isValid($"taxon"))
-    makeRecords(filtered)
+    makeRecords(filtered, lcaAggregation)
   }
 
   /** Write records to the given location */
@@ -140,7 +146,7 @@ final class KeyValueIndex(val records: DataFrame, val params: IndexParams, val t
   }
 
   /** Produce a copy of this index with the same parameters but different records */
-  def withRecords(recs: Dataset[Row]): KeyValueIndex =
+  def withRecords(recs: DataFrame): KeyValueIndex =
     new KeyValueIndex(recs, params, taxonomy)
 
   /** Load index records from the params location (default location for this index) */
@@ -238,7 +244,7 @@ final class KeyValueIndex(val records: DataFrame, val params: IndexParams, val t
    * Optionally, input sequences and a label file can be specified, and they will then be checked against
    * the database.
    */
-  def showIndexStats(genomes: Option[GenomeLibrary]): Unit = {
+  def showIndexStats(genomes: Option[GenomeSource]): Unit = {
     val allTaxa = records.groupBy("taxon").agg(count("taxon")).as[(Taxon, Long)].collect()
     val leafTaxa = allTaxa.filter(x => taxonomy.isLeafNode(x._1))
     val treeSize = taxonomy.countDistinctTaxaWithAncestors(allTaxa.map(_._1))
@@ -271,28 +277,26 @@ final class KeyValueIndex(val records: DataFrame, val params: IndexParams, val t
    * @param output        output filename prefix
    * @param genomelib     If supplied, produce new-style k-mer count reports, otherwise produce traditional reports
    */
-  def report(output: String, genomelib: Option[GenomeLibrary] = None): Unit = {
+  def report(output: String, genomelib: Option[GenomeSource] = None): Unit = {
 
     val minReportLoc = output + "_min_report.txt"
     val genomeReportLoc = output + "_genome_report.txt"
 
     //Report the contents of the index, count minimizers of taxa with distinct minimizer counts
     val allTaxa = records.groupBy("taxon").agg(count("*")).as[(Taxon, Long)].collect()
-    genomelib match {
+    val minReport = genomelib match {
       case Some(gl) =>
         val irs = new IndexStatistics(this)
-        val report = irs.totalKmerCountReport(gl)
-        HDFSUtil.usingWriter(minReportLoc, wr => report.print(wr))
-
+        irs.totalKmerCountReport(gl)
       case None =>
-        HDFSUtil.usingWriter(minReportLoc, wr =>
-          new KrakenReport(taxonomy, allTaxa).print(wr)
-        )
+        new KrakenReport(taxonomy, allTaxa)
     }
+    KrakenReport.writeStandardReport(minReport, minReportLoc)
 
-    //count of 1 per genome
-    HDFSUtil.usingWriter(genomeReportLoc, wr =>
-      new KrakenReport(taxonomy, allTaxa.map(t => (t._1, 1L))).print(wr)
+    KrakenReport.writeStandardReport(
+      //count of 1 per genome
+      new KrakenReport(taxonomy, allTaxa.map(t => (t._1, 1L))),
+      genomeReportLoc
     )
   }
 
