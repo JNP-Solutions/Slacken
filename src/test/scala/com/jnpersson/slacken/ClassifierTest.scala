@@ -18,7 +18,8 @@
 package com.jnpersson.slacken
 
 import com.jnpersson.kmers.TestGenerators.{dnaStrings, minimizerPriorities, ms}
-import com.jnpersson.kmers.{IndexParams, MinimizerCLIConf, MinimizerFormats, NTSeq, SparkSessionTestWrapper, Testing => DTesting}
+import com.jnpersson.kmers.input.{FileInputs, Ungrouped}
+import com.jnpersson.kmers.{HDFSUtil, IndexParams, MinimizerCLIConf, MinimizerFormats, NTSeq, SparkSessionTestWrapper, Testing => DTesting}
 import com.jnpersson.kmers.minimizer.{InputFragment, MinSplitter}
 import com.jnpersson.slacken.Taxonomy.Species
 import org.apache.spark.sql.SparkSession
@@ -27,6 +28,7 @@ import org.scalatest.funsuite.AnyFunSuite
 import org.scalatest.matchers.should.Matchers
 import org.scalatestplus.scalacheck.ScalaCheckPropertyChecks
 
+import java.nio.file.Files
 import scala.annotation.tailrec
 import scala.util.Random
 
@@ -167,5 +169,84 @@ class ClassifierTest extends AnyFunSuite with ScalaCheckPropertyChecks with Spar
       val hits = cls.collectHitsBySequence(reads)
     }
     reads.unpersist()
+  }
+
+  test("File-based multi-sample classification with Classifier and SQLClassifier") {
+    val tmpDir = Files.createTempDirectory("slacken-sample-from-file")
+    try {
+      val (k, m) = (35, 21)
+      val splitter = MinSplitter(DTesting.getSingle(minimizerPriorities(m)), k)
+      val params = IndexParams(spark.sparkContext.broadcast(splitter), 8, tmpDir.resolve("idx").toString)
+      val idx = new KeyValueIndex(spark.emptyDataFrame, params, taxonomy)
+
+      val sampleNames = Seq("sample.A", "sample_B")
+      val samples = sampleNames.zip(genomes.take(sampleNames.size))
+      val expectedTaxa = samples.map { case (s, (_, _, taxon)) => s -> taxon }.toMap
+
+      val genomesLabels = samples.map { case (_, (_, seq, taxon)) => (taxon, seq) }.toDS()
+      val cls = new Classifier(idx.withRecords(idx.makeRecords(genomesLabels, true)))
+
+      // Distinct files with identical read headers
+      val readHeader = "shared_read_id"
+      val files = samples.map { case (name, (_, seq, _)) =>
+        val path = tmpDir.resolve(s"$name.fasta")
+        Files.writeString(path, s">$readHeader\n${simulatedRead(seq, 200)}\n")
+        path.toString
+      }
+
+      val fragments = new FileInputs(files, k, Ungrouped, sampleFromFile = true).
+        getInputFragments(withAmbiguous = false).cache()
+      try {
+        val baseParams = ClassifyParams(
+          minHitGroups = 1,
+          withUnclassified = true,
+          sampleRegex = Some(FileInputs.SAMPLE_ID_REGEX),
+          stripSamplePrefix = true
+        )
+
+        def assertClassifiedSamples(results: Seq[(String, Boolean, Taxon)]): Unit = {
+          results.length should equal(expectedTaxa.size)
+          val bySample = results.map { case (s, c, t) => s -> (c, t) }.toMap
+          bySample.keySet should equal(expectedTaxa.keySet)
+          expectedTaxa.foreach { case (sample, expectedTaxon) =>
+            val (isClassified, taxon) = bySample(sample)
+            isClassified should be(true)
+            taxonomy.hasAncestor(expectedTaxon, taxon) should be(true)
+          }
+        }
+
+        def assertWrittenOutputs(outName: String, cpar: ClassifyParams, checkPerRead: Boolean): Unit = {
+          val outBase = tmpDir.resolve(outName).toString
+          cls.classifyAndWrite(fragments, outBase, cpar)
+          val outDir = Classifier.thresholdOutputLocation(outBase, cpar.thresholds.head, cpar)
+          sampleNames.foreach { sample =>
+            HDFSUtil.fileExists(Classifier.reportOutputLocation(outDir, sample)) should be(true)
+            if (checkPerRead) {
+              HDFSUtil.fileExists(Classifier.perReadOutputsLocation(outDir, sample)) should be(true)
+            }
+          }
+        }
+
+        // 1. Per-read Classifier mode (perReadOutput = true)
+        val perReadParams = baseParams.copy(perReadOutput = true)
+        val classified = cls.classifyHits(cls.collectHitsBySequence(fragments), perReadParams, 0.0).collect()
+        assertClassifiedSamples(classified.map(r => (r.sampleId, r.classified, r.taxon)))
+        classified.foreach { r =>
+          r.title should equal(readHeader)
+          r.outputLine should startWith(s"C\t$readHeader\t")
+        }
+        assertWrittenOutputs("out_per_read", perReadParams, checkPerRead = true)
+
+        // 2. Report-only SQLClassifier mode (perReadOutput = false)
+        val reportOnlyParams = baseParams.copy(perReadOutput = false)
+        val sqlRows = cls.classify(fragments, reportOnlyParams, 0.0).as[(String, Boolean, Taxon)].collect()
+        assertClassifiedSamples(sqlRows)
+        assertWrittenOutputs("out_report_only", reportOnlyParams, checkPerRead = false)
+      } finally {
+        fragments.unpersist()
+      }
+    } finally {
+      HDFSUtil.deleteRecursive(tmpDir.toString)
+    }
   }
 }

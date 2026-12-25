@@ -17,6 +17,7 @@
 
 package com.jnpersson.slacken
 
+import com.jnpersson.kmers.input.FileInputs
 import com.jnpersson.kmers.minimizer.InputFragment
 import com.jnpersson.kmers.{HDFSUtil, SeqTitle}
 import it.unimi.dsi.fastutil.ints.{Int2IntArrayMap, Int2IntMap}
@@ -54,11 +55,14 @@ final case class ClassifiedRead(sampleId: String, classified: Boolean, title: Se
  *                         e.g. ".*\\|(.*)\\|.*"
  *                         If none is specified, then single-sample mode is assumed. The first parenthesis group
  *                         in the regex is used to extract the sample ID.
- * @param perReadOutput    whether to output classification results, including hit groups, for every read. If false,
- *                         only reports are output.
+ * @param perReadOutput     whether to output classification results, including hit groups, for every read. If false,
+ *                          only reports are output.
+ * @param stripSamplePrefix whether to strip the synthetic sample prefix (sampleId + NUL) from read titles in
+ *                          per-read outputs (used with file-based multi-sample mode).
  */
 final case class ClassifyParams(minHitGroups: Int, withUnclassified: Boolean, thresholds: List[Double] = List(0.0),
-                                sampleRegex: Option[String] = None, perReadOutput: Boolean = true)
+                                sampleRegex: Option[String] = None, perReadOutput: Boolean = true,
+                                stripSamplePrefix: Boolean = false)
 
 /** Routines for classifying reads using a taxonomic k-mer LCA index.
  * @param index Minimizer-LCA index
@@ -141,7 +145,14 @@ class Classifier(index: KeyValueIndex)(implicit spark: SparkSession) {
           case _ => "all"
         }
 
-        Classifier.classify(lca, sample, title, hits, distinct, threshold, k, cpar)
+        val cleanTitle = if (cpar.stripSamplePrefix) {
+          val prefix = sample + FileInputs.SAMPLE_ID_SEP
+          if (title.startsWith(prefix)) title.substring(prefix.length) else title
+        } else {
+          title
+        }
+
+        Classifier.classify(lca, sample, cleanTitle, hits, distinct, threshold, k, cpar)
       }
     })
   }

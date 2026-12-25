@@ -62,8 +62,9 @@ object SparkTool {
 trait HasInputReader {
   this: ScallopConf =>
 
-  def inputReader(files: Seq[String], k: Int, grouping: InputGrouping)(implicit spark: SparkSession) =
-    new FileInputs(files, k, grouping)
+  def inputReader(files: Seq[String], k: Int, grouping: InputGrouping,
+                  sampleFromFile: Boolean = false)(implicit spark: SparkSession) =
+    new FileInputs(files, k, grouping, sampleFromFile)
 }
 
 /**

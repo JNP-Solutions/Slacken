@@ -21,15 +21,27 @@ package com.jnpersson.slacken
 import com.jnpersson.kmers
 import com.jnpersson.kmers.input.FileInputs
 import com.jnpersson.kmers.minimizer._
-import com.jnpersson.kmers.{AnyMinSplitter, IndexParams, TestGenerators, Testing => TTesting}
+import com.jnpersson.kmers.{AnyMinSplitter, HDFSUtil, IndexParams, TestGenerators, Testing => TTesting}
 import com.jnpersson.slacken.Taxonomy.{NONE, ROOT, Rank, Root}
 import org.apache.spark.sql.{DataFrame, SparkSession}
 import org.scalacheck.util.Buildable
 import org.scalacheck.{Gen, Shrink}
 
+import java.nio.file.{Files, Path => FPath}
 import scala.annotation.tailrec
 
 object Testing {
+
+  def removeFile(file: String)(implicit spark: SparkSession): Unit =
+    HDFSUtil.deleteRecursive(file)
+
+  def withTempFiles[A](paths: Seq[String])(f: => A)(implicit spark: SparkSession): A =
+    try f finally paths.foreach(removeFile)
+
+  def withTempDir[A](prefix: String)(f: FPath => A)(implicit spark: SparkSession): A = {
+    val dir = Files.createTempDirectory(prefix)
+    try f(dir) finally removeFile(dir.toString)
+  }
 
   //Construct a smaller taxonomy by removing a single node
   private def withoutNode(tax: Taxonomy, n: Taxon): Taxonomy = {

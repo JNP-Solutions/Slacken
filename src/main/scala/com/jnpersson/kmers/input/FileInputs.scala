@@ -21,16 +21,80 @@ import com.jnpersson.fastdoop.{IndexedFastaFormat, PartialSequence}
 import com.jnpersson.kmers.{HDFSUtil, SeqLocation, SeqTitle}
 import com.jnpersson.kmers.minimizer.InputFragment
 import org.apache.hadoop.conf.{Configuration => HConfiguration}
+import org.apache.hadoop.fs.Path
 import org.apache.hadoop.io.Text
 import org.apache.spark.rdd.RDD
 import org.apache.spark.sql.expressions.Window
 import org.apache.spark.sql.functions.{collect_list, element_at, input_file_name, lit, monotonically_increasing_id, slice, substring}
 import org.apache.spark.sql.{Dataset, SparkSession}
 
+import scala.collection.mutable
 import scala.collection.parallel.immutable.ParVector
 import scala.collection.parallel.mutable.ParArray
 
 object FileInputs {
+
+  val SAMPLE_ID_SEP: String = "\u0000"
+  val SAMPLE_ID_REGEX: String = "^([^\u0000]+)\u0000"
+
+  private val compressionExtensions = Seq(".gz", ".bz2", ".zst")
+  private val sequenceExtensions    = Seq(".fastq", ".fasta", ".fna", ".fq", ".fa")
+
+  private def stripSuffixIgnoreCase(s: String, suffixes: Seq[String]): String = {
+    val lower = s.toLowerCase
+    suffixes.find(lower.endsWith) match {
+      case Some(ext) => s.substring(0, s.length - ext.length)
+      case None => s
+    }
+  }
+
+  /**
+   * Extract a sample ID from a file path by taking its basename and stripping
+   * at most one trailing known compression extension and at most one trailing known sequence extension.
+   */
+  def extractSampleId(file: String): String = {
+    val trimmed = file.stripSuffix("/")
+    val base = if (trimmed.isEmpty) "" else new Path(trimmed).getName
+    val withoutComp = stripSuffixIgnoreCase(base, compressionExtensions)
+    val sampleId = stripSuffixIgnoreCase(withoutComp, sequenceExtensions)
+    if (sampleId.isEmpty) {
+      throw new IllegalArgumentException(
+        s"Could not derive a non-empty sample ID from file '$file'. Please use --sample-regex instead.")
+    }
+    sampleId
+  }
+
+  /**
+   * Resolve and validate unique per-file (or per-pair in PairedEnd mode) sample IDs.
+   * Throws IllegalArgumentException if paired-end file count is odd, any sample ID is empty,
+   * or two distinct inputs resolve to the same sample ID.
+   */
+  def resolveSampleIds(files: Seq[String], inputGrouping: InputGrouping): Array[String] = {
+    val representativeFiles = inputGrouping match {
+      case PairedEnd =>
+        if (files.size % 2 != 0) {
+          throw new IllegalArgumentException(
+            s"For paired end mode, please supply pairs of files (even number). ${files.size} files were supplied")
+        }
+        files.grouped(2).map(_.head).toArray
+      case _ =>
+        files.toArray
+    }
+
+    val seen = mutable.Map[String, String]()
+    representativeFiles.map { file =>
+      val sampleId = extractSampleId(file)
+      seen.get(sampleId) match {
+        case Some(existing) =>
+          throw new IllegalArgumentException(
+            s"Duplicate sample ID '$sampleId' derived from '$existing' and '$file'. " +
+              "Please use --sample-regex to specify sample IDs explicitly.")
+        case None =>
+          seen(sampleId) = file
+          sampleId
+      }
+    }
+  }
 
   /** Remove non-existing paths from the file name list */
   def removeNonExisting(files: Array[String])(implicit spark: SparkSession): Array[String] =
@@ -68,18 +132,27 @@ object FileInputs {
  * @param k length of k-mers
  * @param inputGrouping whether input files are paired-end reads. If so, they are expected to appear in sequence, so that
  *                  the first file is a _1, the second a _2, the third a _1, etc.
+ * @param sampleFromFile whether to derive sample IDs from input file names and prepend them to fragment headers
  * @param spark the SparkSession
  */
-case class FileInputs(val files: Seq[String], k: Int, inputGrouping: InputGrouping = Ungrouped)(implicit spark: SparkSession) {
+case class FileInputs(val files: Seq[String], k: Int, inputGrouping: InputGrouping = Ungrouped,
+                      sampleFromFile: Boolean = false)(implicit spark: SparkSession) {
   protected val conf = new HConfiguration(spark.sparkContext.hadoopConfiguration)
   import spark.implicits._
 
   /** Clone these FileInputs with a different value of k. */
   def withK(newK: Int): FileInputs =
-    new FileInputs(files, newK, inputGrouping)
+    new FileInputs(files, newK, inputGrouping, sampleFromFile)
 
   private val expandedFiles =
     FileInputs.expandFiles(files)
+
+  private val sampleIds: Option[Array[String]] =
+    if (sampleFromFile) {
+      Some(FileInputs.resolveSampleIds(expandedFiles, inputGrouping))
+    } else {
+      None
+    }
 
   /**
    * By looking at the file name and checking for the presence of a .fai file in the case of fasta,
@@ -127,19 +200,31 @@ case class FileInputs(val files: Seq[String], k: Int, inputGrouping: InputGroupi
    * @param sampleFraction the fraction to sample, if any.
    */
   def getInputFragments(withAmbiguous: Boolean = false, sampleFraction: Option[Double] = None): Dataset[InputFragment] = {
-    val readers = inputGrouping match {
+    val readers: Array[InputReader] = inputGrouping match {
       case PairedEnd =>
-        if (files.size % 2 != 0) {
-          throw new Exception(
-            s"For paired end mode, please supply pairs of files (even number). ${files.size} files were supplied")
+        if (expandedFiles.size % 2 != 0) {
+          throw new IllegalArgumentException(
+            s"For paired end mode, please supply pairs of files (even number). ${expandedFiles.size} files were supplied")
         }
         expandedFiles.grouped(2).map(pair => forPair(pair(0), pair(1))).toArray
       case _ =>
         expandedFiles.map(forFile)
     }
-    val fs = readers.to(ParVector).map(
-      _.getInputFragments(sampleFraction)
-    ).seq
+    val readersWithSamples: Seq[(InputReader, Option[String])] = sampleIds match {
+      case Some(ids) => readers.zip(ids.map(Some(_))).toSeq
+      case None => readers.map(r => (r, None)).toSeq
+    }
+    val sep = FileInputs.SAMPLE_ID_SEP
+    val fs = readersWithSamples.to(ParVector).map { case (reader, maybeSampleId) =>
+      val fragments = reader.getInputFragments(sampleFraction)
+      maybeSampleId match {
+        case Some(sampleId) =>
+          val prefix = sampleId + sep
+          fragments.map(f => f.copy(header = prefix + f.header))
+        case None =>
+          fragments
+      }
+    }.seq
     val r = spark.sparkContext.union(fs.map(_.rdd)).
       toDS().
       repartition() //to spread the data in case of unevenly sized input files

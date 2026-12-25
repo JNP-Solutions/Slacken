@@ -17,7 +17,7 @@
 
 package com.jnpersson.slacken
 
-import com.jnpersson.kmers.input.{DirectInputs, InputReader, PairedEnd, Ungrouped}
+import com.jnpersson.kmers.input.{DirectInputs, FileInputs, InputReader, PairedEnd, Ungrouped}
 import com.jnpersson.kmers.minimizer._
 import com.jnpersson.kmers._
 import com.jnpersson.slacken.Taxonomy.Species
@@ -76,9 +76,29 @@ trait ClassifyCommand extends RequireIndex with HasInputReader {
   val confidence = opt[List[Double]](
     descr = "Confidence thresholds (a space-separated list with values in [0, 1])",
     default = Some(List(0.0)), short = 'c')
-  val sampleRegex = opt[String](descr = "Regular expression for extracting sample ID from read header (e.g. \"(.*)\\.\"). Enables multi-sample mode.")
+  val sampleRegex = opt[String](descr = "Regular expression for extracting sample ID from read header (e.g. \"(.*)\\.\"). Overrides default per-file sample naming.")
+  val mergeInputs = opt[Boolean](
+    descr = "Treat all input files as a single sample called \"all\", instead of treating each input file (or pair in --paired mode) as a separate sample.",
+    default = Some(false))
 
-  def cpar = ClassifyParams(minHitGroups(), unclassified(), confidence(), sampleRegex.toOption, detailed())
+  def sampleFromFile: Boolean = !mergeInputs() && sampleRegex.isEmpty
+
+  def cpar = {
+    val (regex, stripPrefix) = if (sampleFromFile) {
+      (Some(FileInputs.SAMPLE_ID_REGEX), true)
+    } else {
+      (sampleRegex.toOption, false)
+    }
+    ClassifyParams(minHitGroups(), unclassified(), confidence(), regex, detailed(), stripPrefix)
+  }
+
+  mutuallyExclusive(sampleRegex, mergeInputs)
+
+  validateOpt(sampleRegex, mergeInputs) {
+    case (Some(_), Some(true)) =>
+      Left("--sample-regex and --merge-inputs are mutually exclusive")
+    case _ => Right(())
+  }
 
   validate(confidence) { cs =>
     cs.find(c => c < 0 || c > 1) match {
@@ -181,7 +201,7 @@ class SlackenConf(args: Seq[String])(implicit spark: SparkSession) extends Spark
 
     def run(): Unit = {
       val i = loadIndex()
-      val inputs = inputReader(inFiles(), i.params.k, paired()).
+      val inputs = inputReader(inFiles(), i.params.k, paired(), sampleFromFile).
       getInputFragments(true)
       val cls = new Classifier(i)
       cls.classifyAndWrite(inputs, output(), cpar)
@@ -248,7 +268,7 @@ class SlackenConf(args: Seq[String])(implicit spark: SparkSession) extends Spark
         goldStandardOpt,
         output())(i.spark)
 
-      val inputs = inputReader(inFiles(), i.params.k, paired())(i.spark)
+      val inputs = inputReader(inFiles(), i.params.k, paired(), sampleFromFile)(i.spark)
       dyn.twoStepClassifyAndWrite(inputs, indexReports(), brackenLength.toOption)
     }
   }
