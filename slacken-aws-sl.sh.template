@@ -18,6 +18,7 @@ JAR=s3://slacken/tool/Slacken-assembly-2.0.0.jar
 export AWS_PAGER=""
 
 ENTRY_ARGS="\"$1\""
+DESCRIPTION="Slacken $1"
 shift
 for PARAM in $*
 do
@@ -44,7 +45,7 @@ EOF
 
 aws emr-serverless start-job-run \
   --region $REGION \
-  --name "Slacken $ENTRY_ARGS" \
+  --name "$DESCRIPTION" \
   --execution-role-arn $ROLE_ARN \
   --application-id $APPLICATION_ID \
   --job-driver "$JOB"
