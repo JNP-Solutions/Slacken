@@ -2,11 +2,9 @@ name := "Slacken"
 
 version := "2.0.0"
 
-lazy val scala212 = "2.12.21"
-
 lazy val scala213 = "2.13.18"
 
-lazy val supportedScalaVersions = List(scala212, scala213)
+lazy val supportedScalaVersions = List(scala213)
 
 ThisBuild / scalaVersion := scala213
 
