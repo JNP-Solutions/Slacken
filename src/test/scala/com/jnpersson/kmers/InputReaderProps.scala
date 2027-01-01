@@ -164,6 +164,26 @@ class InputReaderProps extends AnyFunSuite with SparkSessionTestWrapper with Sca
     testFileFormat(fastqFiles(dnaStringsMixedCase(k, 200)), ".fastq", false)
   }
 
+  test("fastq reading handles quality strings starting with @ on the last record") {
+    val seq1 = "ACGT" * 10
+    val seq2 = "TGCA" * 10
+    val qual1 = "+" + ("I" * (seq1.length - 1))
+    val qual2 = "@" + ("I" * (seq2.length - 1))
+    val records = List(
+      (s"@read1\n$seq1\n+\n$qual1", InputFragment("read1", 0, seq1, None)),
+      (s"@read2\n$seq2\n+\n$qual2", InputFragment("read2", 0, seq2, None))
+    )
+    val file = SeqRecordFile(records, "\n")
+    val loc = generateFileName(".fastq").toString
+    withTempFiles(Seq(loc)) {
+      file.write(loc, "none")
+      val inputs = readFiles(List(loc))
+      val got = inputs.getInputFragments(withAmbiguous = false).collect().
+        toList.sortBy(_.header).map(r => (r.header, removeSeparators(r.nucleotides)))
+      got should equal(List(("read1", seq1), ("read2", seq2)))
+    }
+  }
+
   private def writeTempFasta(file: SeqRecordFile, comp: String, suffix: String = ""): String = {
     val loc = generateFileName(suffix + ".fasta" + compExtension(comp)).toString
     file.write(loc, comp)

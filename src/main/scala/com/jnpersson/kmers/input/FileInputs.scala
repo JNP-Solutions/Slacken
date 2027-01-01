@@ -25,7 +25,8 @@ import org.apache.hadoop.fs.Path
 import org.apache.hadoop.io.Text
 import org.apache.spark.rdd.RDD
 import org.apache.spark.sql.expressions.Window
-import org.apache.spark.sql.functions.{collect_list, element_at, input_file_name, lit, monotonically_increasing_id, slice, substring}
+import org.apache.spark.sql.functions.{collect_list, input_file_name, lit, monotonically_increasing_id, size, slice,
+    substring, try_element_at}
 import org.apache.spark.sql.{Dataset, SparkSession}
 
 import scala.collection.mutable
@@ -335,8 +336,9 @@ class FastqTextInput(file: String)(implicit spark: SparkSession) extends HadoopI
         //The characters @ and + may sometimes also appear in quality scores.
         //Checking both at lines 1 and 3 is a robust way to identify the right position of the 4-line window even
         //in the presence of such confounding characters.
-        (substring(element_at($"values", 1), 1, 1) === "@").and(
-          substring(element_at($"values", 3), 1, 1) === "+")
+        (size($"values") === 4).and(
+          substring(try_element_at($"values", lit(1)), 1, 1) === "@").and(
+          substring(try_element_at($"values", lit(3)), 1, 1) === "+")
       ).
       select(slice($"values", 1, 2)).as[Array[String]] //Currently preserves only the header and the nucleotide string
   }.rdd
